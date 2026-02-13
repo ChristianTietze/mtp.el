@@ -23,6 +23,13 @@
 
 (require 'cl-lib)
 
+(defun mtp-backend-check-dependencies (program)
+  "Check that PROGRAM is available on PATH.
+Signal an error if not found, otherwise return nil."
+  (unless (executable-find program)
+    (error "Mtp.el: required program '%s' not found.  Install with: brew install libmtp"
+           program)))
+
 (provide 'mtp-backend)
 
 ;;; mtp-backend.el ends here

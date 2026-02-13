@@ -39,6 +39,7 @@
 ;;; Code:
 
 (require 'mtp-tramp)
+(require 'mtp-backend)
 
 (defgroup mtp nil
   "Access MTP devices from Emacs."
@@ -108,6 +109,8 @@ Can be a device name, serial number, or nil."
   :type '(choice (const :tag "None" nil)
                  (string :tag "Device name or serial"))
   :group 'mtp)
+
+(mtp-backend-check-dependencies mtp-detect-program)
 
 (provide 'mtp)
 

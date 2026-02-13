@@ -34,6 +34,7 @@ lint-checkdoc:
 
 test:
 	$(BATCH) -l ert \
+	  -l test/test-helper.el \
 	  -l mtp-backend.el -l mtp-tramp.el -l mtp.el \
 	  -l $(TESTS) \
 	  --eval '(ert-run-tests-batch-and-exit "^mtp-test-")'

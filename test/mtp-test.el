@@ -18,7 +18,36 @@
 ;;; Code:
 
 (require 'ert)
-(require 'mtp)
+(require 'cl-lib)
+(require 'mtp-backend)
+
+(ert-deftest mtp-test-check-deps-missing ()
+  (cl-letf (((symbol-function 'executable-find)
+             (lambda (_prog) nil)))
+    (should-error
+     (mtp-backend-check-dependencies "mtp-detect")
+     :type 'error)
+    (condition-case err
+        (mtp-backend-check-dependencies "mtp-detect")
+      (error
+       (let ((msg (error-message-string err)))
+         (should (string-match-p "required program .mtp-detect. not found" msg))
+         (should (string-match-p "brew install libmtp" msg)))))))
+
+(ert-deftest mtp-test-check-deps-missing-custom-program ()
+  (cl-letf (((symbol-function 'executable-find)
+             (lambda (_prog) nil)))
+    (condition-case err
+        (mtp-backend-check-dependencies "my-custom-mtp-detect")
+      (error
+       (let ((msg (error-message-string err)))
+         (should (string-match-p "required program .my-custom-mtp-detect. not found" msg))
+         (should (string-match-p "brew install libmtp" msg)))))))
+
+(ert-deftest mtp-test-check-deps-present ()
+  (cl-letf (((symbol-function 'executable-find)
+             (lambda (_prog) "/usr/local/bin/mtp-detect")))
+    (should-not (mtp-backend-check-dependencies "mtp-detect"))))
 
 (provide 'mtp-test)
 
