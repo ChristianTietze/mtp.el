@@ -1,0 +1,90 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+mtp.el is an Emacs Lisp package providing MTP (Media Transfer Protocol) device access from Emacs, primarily targeting macOS where Tramp's built-in GVFS-based MTP support is unavailable. The primary use case is file management on Supernote e-ink tablets via USB.
+
+## Architecture
+
+Three-layer design:
+
+- **mtp.el** — Public API: interactive commands (`mtp-browse`, `mtp-list-devices`, `mtp-jump`, `mtp-menu`), customization group, device discovery, transient menu
+- **mtp-tramp.el** — Tramp integration: registers `"mtp"` method (when GVFS is not active), implements file operation handler alist following `tramp-adb.el` patterns. File name syntax: `/mtp:DEVICE:/path/on/device`
+- **mtp-backend.el** — Backend abstraction over `libmtp` CLI tools (`mtp-detect`, `mtp-getfile`, `mtp-sendfile`, `mtp-delfile`, `mtp-newfolder`) with optional FUSE fallback via `simple-mtpfs`
+
+The key reference implementation is `tramp-adb.el` at `/opt/homebrew/Cellar/emacs-plus@30/30.2/share/emacs/30.2/lisp/net/tramp-adb.el`. All Tramp source is under that `net/` directory.
+
+## Development Commands
+
+All `make` targets use `--init-directory=$(CURDIR)/dev` to isolate from user config.
+
+```sh
+make all            # compile + lint + test
+make compile        # byte-compile with byte-compile-error-on-warn
+make lint           # package-lint + checkdoc
+make test           # ERT batch tests (pattern: ^mtp-test-)
+make test-integ     # integration tests with real device (named daemon + emacsclient -e)
+make clean          # remove .elc files
+```
+
+Run a single test:
+
+```sh
+emacs --batch --init-directory=dev -l ert -l test/mtp-test.el --eval '(ert-run-tests-batch-and-exit "^mtp-test-parse-detect")'
+```
+
+After each task, run `make all`. All three (compile + lint + test) must pass before proceeding.
+
+## Key Technical Constraints
+
+- MTP is object-handle-based, not path-based — the backend must resolve paths to 32-bit handles by walking the object tree
+- Only one MTP session per device at a time
+- Object handles are ephemeral (not stable across reconnections)
+- `MoveObject` is often unsupported on Android MTP — implement rename as copy + delete
+- File size must be declared before upload (no streaming writes)
+- `tramp-gvfs.el` also claims the `"mtp"` method name — register conditionally on `tramp-gvfs-enabled` being nil
+- `tramp-skeleton-*` macros (Emacs 29+) are NOT used — all handlers implement boilerplate manually for Emacs 28.1 compatibility
+
+## Caching Architecture
+
+Full file listing cached on first access via `mtp-files`. All read operations served from cache. Write operations invalidate and re-fetch.
+
+Tramp connection properties (per device):
+- `"mtp-device"` — device plist
+- `"mtp-object-tree"` — hash-table: object-id → object plist
+- `"mtp-path-index"` — hash-table: absolute-path → object-id
+- `"mtp-root-objects"` — list of object-ids at storage root
+
+## Testing
+
+- Framework: ERT (built-in) with `cl-letf` for mocking `call-process`
+- Fixture data in `test/fixtures/` captured from real device sessions (mtp-detect and mtp-files output)
+- Integration tests use a throwaway named Emacs daemon driven by `emacsclient -e`
+
+## System Dependencies
+
+Requires `libmtp` system package: `brew install libmtp`
+
+Emacs: 28.1+ (for built-in `transient`), currently running 30.2 via `emacs-plus@30` with dynamic modules enabled.
+
+## Research Documents
+
+Detailed research in `docs/research/`:
+- `mtp-protocol-research.md` — MTP protocol, libmtp API, CLI tools, Emacs interfacing approaches
+- `tramp-integration-research.md` — Tramp internals, tramp-adb.el analysis, handler alist patterns
+- `package-design.md` — Full API design, user stories, configuration, transient menu layout
+
+Specifications: `docs/REQUIREMENTS.md` and `docs/SPEC.md` (includes full task breakdown, Makefile, CI config, and file tree).
+
+## Elisp Conventions
+
+- Do not add comments to code
+- Minimum Emacs version: 28.1
+- Package header: `(emacs "28.1")`
+- Customization group: `mtp` under `files` and `tramp`
+- All defcustom variables prefixed `mtp-`
+- CLI output parsing uses `rx`-based structured regexps
+- No external Elisp dependencies
+- Supernote default bookmarks: Document/, Note/, EXPORT/, INBOX/, MyStyle/, SCREENSHOT/
