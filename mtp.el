@@ -40,6 +40,7 @@
 
 (require 'mtp-tramp)
 (require 'mtp-backend)
+(require 'tramp)
 (require 'cl-lib)
 
 (defgroup mtp nil
@@ -285,7 +286,7 @@ Returns string like \"5.2 GB / 32.0 GB\" or \"N/A\" if values are nil."
   (let ((device (button-get (button-at (point)) 'device)))
     (unless device
       (user-error "No device at point"))
-    (user-error "Disconnect not yet implemented")))
+    (mtp-disconnect (plist-get device :name))))
 
 ;;;###autoload
 (defun mtp-list-devices ()
@@ -332,6 +333,52 @@ Press d to disconnect a device."
           (forward-line 2)))
       (mtp-devices-mode))
     (switch-to-buffer buffer)))
+
+;;;###autoload
+(defun mtp-disconnect (&optional device)
+  "Disconnect MTP DEVICE and flush all cached connection data.
+DEVICE can be a device name, serial number, or nil.
+If nil and multiple devices are connected, prompt via `completing-read'.
+Already disconnected devices are handled as a no-op."
+  (interactive)
+  (let* ((devices (mtp-devices))
+         (target-device
+          (cond
+           ((null device)
+            (cond
+             ((null devices)
+              nil)
+             ((= (length devices) 1)
+              (car devices))
+             (t
+              (let* ((choices (mapcar (lambda (dev)
+                                        (cons (format "%s (%s)"
+                                                     (plist-get dev :model)
+                                                     (plist-get dev :serial))
+                                              dev))
+                                      devices))
+                     (choice (completing-read "Select MTP device to disconnect: " choices nil t)))
+                (cdr (assoc choice choices))))))
+           ((stringp device)
+            (cl-find-if (lambda (dev)
+                          (or (equal device (plist-get dev :name))
+                              (equal device (plist-get dev :serial))))
+                        devices))
+           (t
+            device))))
+    (when target-device
+      (let* ((name (or (plist-get target-device :name)
+                      (mtp-device-name (plist-get target-device :serial))))
+             (vec (tramp-dissect-file-name (format "/mtp:%s:/" name))))
+        (when vec
+          (let ((buf (tramp-get-connection-buffer vec))
+                (p (get-buffer-process (tramp-get-connection-buffer vec))))
+            (when (and p (processp p))
+              (delete-process p))
+            (tramp-flush-connection-properties vec)
+            (tramp-flush-directory-properties vec "/")
+            (when (buffer-live-p buf)
+              (kill-buffer buf))))))))
 
 (provide 'mtp)
 
