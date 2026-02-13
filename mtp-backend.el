@@ -29,6 +29,7 @@ PROGRAM is the program name for error messages.
 Signals file-error with specific messages for:
 - Device disconnection (when stderr contains disconnection indicators)
 - Session lock (when stderr indicates device is busy)
+- Storage full (when stderr indicates insufficient space)
 - Generic errors (for other non-zero exits)"
   (when (not (zerop exit-code))
     (let ((stderr-trim (string-trim stderr-string)))
@@ -47,6 +48,13 @@ Signals file-error with specific messages for:
                         stderr-trim)
         (signal 'file-error
                 (list "MTP device is in use by another application. Close OpenMTP or Android File Transfer and try again.")))
+       ((string-match-p (rx (or "Could not send file"
+                                "no space"
+                                "storage full"
+                                "insufficient space"))
+                        stderr-trim)
+        (signal 'file-error
+                (list (format "MTP device storage full. Free up space and try again: %s" stderr-trim))))
        (t
         (signal 'file-error
                 (list (format "%s exited with code %d: %s"

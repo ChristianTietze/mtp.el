@@ -2420,6 +2420,100 @@
       (file-error
        (should (string-match-p "MTP device is in use by another application" (cadr err)))))))
 
+(ert-deftest mtp-test-edge-case-filename-with-spaces ()
+  (let ((received-args nil))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile _destination _display &rest args)
+                 (setq received-args args)
+                 0)))
+      (mtp-backend-get-file "mtp-getfile" 123 "/tmp/my file with spaces.pdf")
+      (should (equal "123" (car received-args)))
+      (should (equal "/tmp/my file with spaces.pdf" (cadr received-args))))))
+
+(ert-deftest mtp-test-edge-case-filename-with-unicode ()
+  (let ((received-args nil))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile _destination _display &rest args)
+                 (setq received-args args)
+                 0)))
+      (mtp-backend-send-file "mtp-sendfile" "/tmp/文档.pdf" 10 #x00010001)
+      (should (equal "/tmp/文档.pdf" (car received-args)))
+      (should (equal "10" (cadr received-args)))
+      (should (equal "65537" (caddr received-args))))))
+
+(ert-deftest mtp-test-edge-case-filename-with-quotes ()
+  (let ((received-args nil))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile _destination _display &rest args)
+                 (setq received-args args)
+                 0)))
+      (mtp-backend-make-directory "mtp-newfolder" "Dir\"with'quotes" 5 #x00010001)
+      (should (equal "Dir\"with'quotes" (car received-args)))
+      (should (equal "5" (cadr received-args)))
+      (should (equal "65537" (caddr received-args))))))
+
+(ert-deftest mtp-test-edge-case-zero-byte-upload ()
+  (let ((temp-file (make-temp-file "mtp-test-zero")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'call-process)
+                   (lambda (_program &optional _infile _destination _display &rest args)
+                     (should (equal temp-file (car args)))
+                     (should (equal 0 (file-attribute-size (file-attributes temp-file))))
+                     0)))
+          (mtp-backend-send-file "mtp-sendfile" temp-file 0 #x00010001)
+          (should t))
+      (when (file-exists-p temp-file)
+        (delete-file temp-file)))))
+
+(ert-deftest mtp-test-edge-case-storage-full ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (with-temp-file (cadr destination)
+                   (insert "ERROR: Could not send file: no space left on device\n")))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-send-file "mtp-sendfile" "/tmp/test.pdf" 0 #x00010001)
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device storage full" (cadr err)))
+       (should (string-match-p "Free up space and try again" (cadr err)))))))
+
+(ert-deftest mtp-test-edge-case-storage-full-insufficient-space ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (with-temp-file (cadr destination)
+                   (insert "ERROR: insufficient space on MTP device\n")))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-send-file "mtp-sendfile" "/tmp/test.pdf" 0 #x00010001)
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device storage full" (cadr err)))))))
+
+(ert-deftest mtp-test-edge-case-very-long-filename ()
+  (let* ((long-name (make-string 255 ?a))
+         (received-args nil))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile _destination _display &rest args)
+                 (setq received-args args)
+                 0)))
+      (mtp-backend-make-directory "mtp-newfolder" long-name 0 #x00010001)
+      (should (equal long-name (car received-args)))
+      (should (equal 255 (length (car received-args)))))))
+
+(ert-deftest mtp-test-edge-case-empty-directory-listing ()
+  (let* ((objects
+          (list (list :id 1 :name "EmptyDir" :parent-id 0 :storage-id #x00010001 :type 'dir :size 0 :mtime 0)))
+         (tree (mtp-tramp-build-object-tree objects))
+         (result (mtp-tramp-build-path-index tree))
+         (path-index (car result))
+         (children (mtp-tramp-children tree path-index "/EmptyDir")))
+    (should-not children)))
+
 (provide 'mtp-test)
 
 ;;; mtp-test.el ends here
