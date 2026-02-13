@@ -1596,7 +1596,7 @@
     (unwind-protect
         (cl-letf (((symbol-function 'call-process)
                    (lambda (_program &optional _infile destination _display &rest args)
-                     (should (equal (list "100") args))
+                     (should (equal (list "-n" "100") args))
                      (when destination
                        (with-temp-file (cadr destination)
                          (insert "")))

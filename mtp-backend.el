@@ -365,6 +365,7 @@ Signals file-error with stderr contents if program exits non-zero."
         (let ((exit-code (call-process program nil
                                        (list nil stderr-file)
                                        nil
+                                       "-n"
                                        (number-to-string object-id))))
           (let ((stderr-contents
                  (with-temp-buffer
