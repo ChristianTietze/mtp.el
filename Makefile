@@ -47,7 +47,7 @@ tools:
 		echo "Error: libmtp not found. Install with: brew install libmtp"; \
 		exit 1; \
 	fi
-	$(CC) $(shell pkg-config --cflags libmtp) -o tools/mtp-send tools/mtp-send.c $(shell pkg-config --libs libmtp)
+	$(CC) -Wall -Wextra -std=c99 $(shell pkg-config --cflags libmtp) -o tools/mtp-send tools/mtp-send.c $(shell pkg-config --libs libmtp)
 
 clean:
 	rm -f *.elc tools/mtp-send

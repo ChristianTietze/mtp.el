@@ -73,6 +73,13 @@ int main(int argc, char **argv) {
     }
 
     file_metadata->filename = strdup(filename);
+    if (file_metadata->filename == NULL) {
+        fprintf(stderr, "Error: Failed to allocate memory for filename\n");
+        LIBMTP_destroy_file_t(file_metadata);
+        free(filename_copy);
+        LIBMTP_Release_Device(device);
+        return 1;
+    }
     file_metadata->filesize = (uint64_t)file_size;
     file_metadata->filetype = LIBMTP_FILETYPE_UNKNOWN;
     file_metadata->parent_id = parent_id;
