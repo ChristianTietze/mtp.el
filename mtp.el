@@ -234,6 +234,105 @@ to `mtp-default-bookmarks'."
          (file-path (format "/mtp:%s:%s" name bookmark-path)))
     (dired file-path)))
 
+(defun mtp--format-storage (free total)
+  "Format storage FREE and TOTAL bytes as human-readable string.
+Returns string like \"5.2 GB / 32.0 GB\" or \"N/A\" if values are nil."
+  (if (and free total (> total 0))
+      (let ((units '("B" "KB" "MB" "GB" "TB"))
+            (div 1024.0))
+        (cl-labels ((format-size (bytes)
+                      (let ((size (float bytes))
+                            (unit "B"))
+                        (dolist (u (cdr units))
+                          (when (>= size div)
+                            (setq size (/ size div)
+                                  unit u)))
+                        (format "%.1f %s" size unit))))
+          (format "%s / %s"
+                  (format-size free)
+                  (format-size total))))
+    "N/A"))
+
+(defvar mtp-devices-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "RET") #'mtp-devices-browse)
+    (define-key map (kbd "g") #'mtp-devices-refresh)
+    (define-key map (kbd "d") #'mtp-devices-disconnect)
+    map))
+
+(define-derived-mode mtp-devices-mode special-mode "MTP-Devices"
+  "Major mode for listing MTP devices."
+  (setq-local buffer-read-only t))
+
+(defun mtp-devices-browse ()
+  "Browse device at point in device list buffer."
+  (interactive)
+  (let ((device (button-get (button-at (point)) 'device)))
+    (unless device
+      (user-error "No device at point"))
+    (mtp-browse device)))
+
+(defun mtp-devices-refresh ()
+  "Refresh the device list buffer."
+  (interactive)
+  (unless (eq major-mode 'mtp-devices-mode)
+    (user-error "Not in MTP Devices buffer"))
+  (mtp-list-devices))
+
+(defun mtp-devices-disconnect ()
+  "Disconnect device at point."
+  (interactive)
+  (let ((device (button-get (button-at (point)) 'device)))
+    (unless device
+      (user-error "No device at point"))
+    (user-error "Disconnect not yet implemented")))
+
+;;;###autoload
+(defun mtp-list-devices ()
+  "List all connected MTP devices in a buffer.
+Shows device model, manufacturer, serial, storage, and bus information.
+Press RET on a device to browse it with `mtp-browse'.
+Press g to refresh the list.
+Press d to disconnect a device."
+  (interactive)
+  (let ((buffer (get-buffer-create "*MTP Devices*"))
+        (devices (mtp-devices)))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (if (null devices)
+            (insert "No MTP devices connected.\n\n"
+                    "Connect an MTP device via USB and press 'g' to refresh.\n")
+          (insert (format "%-20s %-20s %-20s %-20s %s\n"
+                          "Model" "Manufacturer" "Serial" "Storage" "Bus"))
+          (insert (make-string 80 ?-) "\n")
+          (dolist (device devices)
+            (let* ((model (plist-get device :model))
+                   (manufacturer (plist-get device :manufacturer))
+                   (serial (plist-get device :serial))
+                   (storage-free (plist-get device :storage-free))
+                   (storage-total (plist-get device :storage-total))
+                   (bus (plist-get device :bus))
+                   (devnum (plist-get device :devnum))
+                   (storage-str (mtp--format-storage storage-free storage-total))
+                   (bus-str (format "%d,%d" bus devnum))
+                   (line-start (point)))
+              (insert (format "%-20s %-20s %-20s %-20s %s\n"
+                              (truncate-string-to-width model 20 nil nil t)
+                              (truncate-string-to-width manufacturer 20 nil nil t)
+                              (truncate-string-to-width serial 20 nil nil t)
+                              (truncate-string-to-width storage-str 20 nil nil t)
+                              bus-str))
+              (make-text-button line-start (1- (point))
+                                'device device
+                                'follow-link t
+                                'help-echo "Press RET to browse this device"))))
+        (goto-char (point-min))
+        (when devices
+          (forward-line 2)))
+      (mtp-devices-mode))
+    (switch-to-buffer buffer)))
+
 (provide 'mtp)
 
 ;;; mtp.el ends here
