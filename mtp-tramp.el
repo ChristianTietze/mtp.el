@@ -547,11 +547,12 @@ Signals file-missing if FILENAME does not exist on the device."
            (object-id (mtp-tramp-object-id path-index normalized)))
       (unless object-id
         (tramp-error v 'file-missing "File not found" filename))
-      (let ((tmpfile (tramp-make-tramp-temp-file v)))
-        (tramp-message v 3 "Downloading %s to %s" filename tmpfile)
-        (mtp-backend-get-file (symbol-value 'mtp-getfile-program)
-                              object-id
-                              tmpfile)
+      (let ((tmpfile (tramp-compat-make-temp-file filename)))
+        (with-tramp-progress-reporter
+            v 3 (format "Fetching %s to tmp file %s" filename tmpfile)
+          (mtp-backend-get-file (symbol-value 'mtp-getfile-program)
+                                object-id
+                                tmpfile))
         tmpfile))))
 
 (defun mtp-tramp-handle-file-name-all-completions (filename directory)
