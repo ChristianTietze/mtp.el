@@ -76,6 +76,18 @@ mapping object-id (integer) to object plist."
         (puthash id obj tree)))
     tree))
 
+(defun mtp-tramp--fixup-storage-ids (object-tree device)
+  "Fix up zero storage-ids in OBJECT-TREE using DEVICE's primary storage-id.
+Modifies OBJECT-TREE in place by replacing any :storage-id of 0
+with the device's :storage-id from DEVICE plist."
+  (let ((primary-storage-id (plist-get device :storage-id)))
+    (when primary-storage-id
+      (maphash
+       (lambda (_id obj)
+         (when (zerop (plist-get obj :storage-id))
+           (plist-put obj :storage-id primary-storage-id)))
+       object-tree))))
+
 (defun mtp-tramp-build-path-index (object-tree)
   "Build path-index hash-table from OBJECT-TREE.
 Returns two values: (1) hash-table mapping absolute paths to object-ids,
@@ -744,17 +756,19 @@ OK-IF-ALREADY-EXISTS if non-nil allows overwriting existing destination."
   "Rebuild object tree and path index for VEC by re-listing files.
 Flushes Tramp file properties and connection cache."
   (with-tramp-progress-reporter vec 3 "Refreshing file cache"
-    (let* ((folders (mtp-backend-list-folders (symbol-value 'mtp-folders-program)))
+    (let* ((device (mtp-tramp--get-cache vec "mtp-device"))
+           (folders (mtp-backend-list-folders (symbol-value 'mtp-folders-program)))
            (files (mtp-backend-list-files (symbol-value 'mtp-files-program)))
            (objects (append folders files))
-           (object-tree (mtp-tramp-build-object-tree objects))
-           (index-and-roots (mtp-tramp-build-path-index object-tree))
-           (path-index (car index-and-roots))
-           (root-objects (cadr index-and-roots)))
-      (tramp-flush-directory-properties vec "/")
-      (tramp-set-connection-property vec "mtp-object-tree" object-tree)
-      (tramp-set-connection-property vec "mtp-path-index" path-index)
-      (tramp-set-connection-property vec "mtp-root-objects" root-objects))))
+           (object-tree (mtp-tramp-build-object-tree objects)))
+      (mtp-tramp--fixup-storage-ids object-tree device)
+      (let* ((index-and-roots (mtp-tramp-build-path-index object-tree))
+             (path-index (car index-and-roots))
+             (root-objects (cadr index-and-roots)))
+        (tramp-flush-directory-properties vec "/")
+        (tramp-set-connection-property vec "mtp-object-tree" object-tree)
+        (tramp-set-connection-property vec "mtp-path-index" path-index)
+        (tramp-set-connection-property vec "mtp-root-objects" root-objects)))))
 
 (defun mtp-tramp-handle-write-region
     (start end filename &optional append visit lockname mustbenew)
@@ -869,21 +883,22 @@ Detects device, builds cache, creates dummy process."
               (let* ((folders (mtp-backend-list-folders (symbol-value 'mtp-folders-program)))
                      (files (mtp-backend-list-files (symbol-value 'mtp-files-program)))
                      (objects (append folders files))
-                     (object-tree (mtp-tramp-build-object-tree objects))
-                     (index-and-roots (mtp-tramp-build-path-index object-tree))
-                     (path-index (car index-and-roots))
-                     (root-objects (cadr index-and-roots)))
-                (tramp-set-connection-property vec "mtp-device" device)
-                (tramp-set-connection-property vec "mtp-object-tree" object-tree)
-                (tramp-set-connection-property vec "mtp-path-index" path-index)
-                (tramp-set-connection-property vec "mtp-root-objects" root-objects)
-                (tramp-set-connection-property vec "uid-string" "mtp")
-                (tramp-set-connection-property vec "gid-string" "mtp")
-                (let ((proc (make-pipe-process
-                             :name (tramp-get-connection-name vec)
-                             :buffer buf)))
-                  (set-process-sentinel proc #'tramp-process-sentinel)
-                  (tramp-set-connection-property proc "connected" t))))))))))
+                     (object-tree (mtp-tramp-build-object-tree objects)))
+                (mtp-tramp--fixup-storage-ids object-tree device)
+                (let* ((index-and-roots (mtp-tramp-build-path-index object-tree))
+                       (path-index (car index-and-roots))
+                       (root-objects (cadr index-and-roots)))
+                  (tramp-set-connection-property vec "mtp-device" device)
+                  (tramp-set-connection-property vec "mtp-object-tree" object-tree)
+                  (tramp-set-connection-property vec "mtp-path-index" path-index)
+                  (tramp-set-connection-property vec "mtp-root-objects" root-objects)
+                  (tramp-set-connection-property vec "uid-string" "mtp")
+                  (tramp-set-connection-property vec "gid-string" "mtp")
+                  (let ((proc (make-pipe-process
+                               :name (tramp-get-connection-name vec)
+                               :buffer buf)))
+                    (set-process-sentinel proc #'tramp-process-sentinel)
+                    (tramp-set-connection-property proc "connected" t)))))))))))
 
 (provide 'mtp-tramp)
 
