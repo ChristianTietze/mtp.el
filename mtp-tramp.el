@@ -743,7 +743,9 @@ OK-IF-ALREADY-EXISTS if non-nil allows overwriting existing destination."
   "Rebuild object tree and path index for VEC by re-listing files.
 Flushes Tramp file properties and connection cache."
   (with-tramp-progress-reporter vec 3 "Refreshing file cache"
-    (let* ((objects (mtp-backend-list-files (symbol-value 'mtp-files-program)))
+    (let* ((folders (mtp-backend-list-folders (symbol-value 'mtp-folders-program)))
+           (files (mtp-backend-list-files (symbol-value 'mtp-files-program)))
+           (objects (append folders files))
            (object-tree (mtp-tramp-build-object-tree objects))
            (index-and-roots (mtp-tramp-build-path-index object-tree))
            (path-index (car index-and-roots))
@@ -863,7 +865,9 @@ Detects device, builds cache, creates dummy process."
             (let ((device-name (mtp-device-register device)))
               (plist-put device :name device-name))
             (with-tramp-progress-reporter vec 3 "Listing files on device"
-              (let* ((objects (mtp-backend-list-files (symbol-value 'mtp-files-program)))
+              (let* ((folders (mtp-backend-list-folders (symbol-value 'mtp-folders-program)))
+                     (files (mtp-backend-list-files (symbol-value 'mtp-files-program)))
+                     (objects (append folders files))
                      (object-tree (mtp-tramp-build-object-tree objects))
                      (index-and-roots (mtp-tramp-build-path-index object-tree))
                      (path-index (car index-and-roots))

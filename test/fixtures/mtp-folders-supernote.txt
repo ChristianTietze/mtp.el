@@ -1,0 +1,16 @@
+Attempting to connect device(s)
+Device 0 (VID=2207 and PID=0007) is a Various Anbernic RG353P (MTP).
+mtp-folders: Successfully connected
+Android device detected, assigning default bug flags
+Friendly name:
+Storage: Internal shared storage
+15	Document
+16	EXPORT
+58	  WebDAV
+59	  .stfolder
+17	MyStyle
+18	Note
+38	  .stfolder
+19	SCREENSHOT
+20	INBOX
+OK.

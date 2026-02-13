@@ -248,6 +248,64 @@ Signals file-error if the program exits with non-zero status."
       (when (file-exists-p stderr-file)
         (delete-file stderr-file)))))
 
+(defun mtp-backend-list-folders (program)
+  "Call PROGRAM to list folders on MTP device and return object plists.
+Each plist contains :id, :name, :size, :type, :parent-id,
+:storage-id, and :mtime.
+Returns nil if no folders are present on device.
+Signals file-error if the program exits with non-zero status."
+  (let ((stderr-file (make-temp-file "mtp-folders-stderr")))
+    (unwind-protect
+        (with-temp-buffer
+          (let ((exit-code (call-process program nil
+                                         (list (current-buffer) stderr-file)
+                                         nil)))
+            (let ((stderr-contents
+                   (with-temp-buffer
+                     (insert-file-contents stderr-file)
+                     (buffer-string))))
+              (mtp-backend--check-error exit-code stderr-contents program))
+            (mtp--parse-folders-output (buffer-string))))
+      (when (file-exists-p stderr-file)
+        (delete-file stderr-file)))))
+
+(defun mtp--parse-folders-output (output)
+  "Parse complete mtp-folders OUTPUT into a list of folder plists.
+Each plist contains :id, :name, :size, :type, :parent-id,
+:storage-id, and :mtime."
+  (let ((folders '())
+        (parent-stack '((0 . 0))))
+    (with-temp-buffer
+      (insert output)
+      (goto-char (point-min))
+      (while (not (eobp))
+        (let ((line (buffer-substring-no-properties
+                     (line-beginning-position) (line-end-position))))
+          (when (string-match
+                 (rx bol (group (+ digit)) "\t" (group (* " ")) (group (+ not-newline)))
+                 line)
+            (let* ((id (string-to-number (match-string 1 line)))
+                   (indent (length (match-string 2 line)))
+                   (name (match-string 3 line))
+                   (depth (/ indent 2))
+                   (parent-id
+                    (progn
+                      (while (and parent-stack
+                                  (> (caar parent-stack) depth))
+                        (pop parent-stack))
+                      (cdar parent-stack))))
+              (push (cons (1+ depth) id) parent-stack)
+              (push (list :id id
+                          :name name
+                          :size 0
+                          :type 'dir
+                          :parent-id parent-id
+                          :storage-id 0
+                          :mtime 0)
+                    folders))))
+        (forward-line 1)))
+    (nreverse folders)))
+
 (defun mtp-backend-get-file (program object-id local-path)
   "Download file with OBJECT-ID to LOCAL-PATH using PROGRAM.
 PROGRAM is the path to mtp-getfile executable.

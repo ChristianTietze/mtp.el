@@ -163,6 +163,58 @@
         (should (equal "Supernote_A5_X2_Manta" name))
         (should (equal name (replace-regexp-in-string " " "_" model)))))))
 
+(ert-deftest mtp-test-parse-folders-basic ()
+  (let ((fixture-output (mtp-test-read-fixture "mtp-folders-supernote.txt")))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
+                     (insert fixture-output)))
+                 0)))
+      (let ((folders (mtp-backend-list-folders "mtp-folders")))
+        (should (= 9 (length folders)))
+        (let ((document (cl-find-if (lambda (f) (equal "Document" (plist-get f :name))) folders))
+              (export (cl-find-if (lambda (f) (equal "EXPORT" (plist-get f :name))) folders))
+              (webdav (cl-find-if (lambda (f) (equal "WebDAV" (plist-get f :name))) folders)))
+          (should (equal 15 (plist-get document :id)))
+          (should (equal 0 (plist-get document :parent-id)))
+          (should (equal 'dir (plist-get document :type)))
+          (should (equal 0 (plist-get document :size)))
+          (should (equal 16 (plist-get export :id)))
+          (should (equal 0 (plist-get export :parent-id)))
+          (should (equal 58 (plist-get webdav :id)))
+          (should (equal 16 (plist-get webdav :parent-id))))))))
+
+(ert-deftest mtp-test-parse-folders-nested ()
+  (let ((fixture-output (mtp-test-read-fixture "mtp-folders-supernote.txt")))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
+                     (insert fixture-output)))
+                 0)))
+      (let ((folders (mtp-backend-list-folders "mtp-folders")))
+        (let ((stfolder-export (cl-find-if
+                                (lambda (f) (and (equal ".stfolder" (plist-get f :name))
+                                                 (equal 59 (plist-get f :id))))
+                                folders))
+              (stfolder-note (cl-find-if
+                              (lambda (f) (and (equal ".stfolder" (plist-get f :name))
+                                               (equal 38 (plist-get f :id))))
+                              folders)))
+          (should (equal 16 (plist-get stfolder-export :parent-id)))
+          (should (equal 18 (plist-get stfolder-note :parent-id))))))))
+
+(ert-deftest mtp-test-parse-folders-empty ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (with-current-buffer (mtp-test-get-stdout-buffer destination)
+                   (insert "Friendly name:\nStorage: Internal\nOK.\n")))
+               0)))
+    (let ((folders (mtp-backend-list-folders "mtp-folders")))
+      (should (null folders)))))
+
 (ert-deftest mtp-test-parse-files-single-device ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
@@ -726,6 +778,7 @@
                      (insert (cond
                               ((string-match-p "mtp-detect" program) fixture-detect)
                               ((string-match-p "mtp-files" program) fixture-files)
+                              ((string-match-p "mtp-folders" program) "")
                               (t "")))))
                  (cl-incf call-count)
                  0))
@@ -746,7 +799,7 @@
                (lambda (_vec) t)))
       (let ((vec (tramp-dissect-file-name "/mtp::/")))
         (mtp-tramp-maybe-open-connection vec)
-        (should (= 2 call-count))
+        (should (= 3 call-count))
         (should (equal 1 (length mtp-known-devices)))))))
 
 (ert-deftest mtp-test-maybe-open-connection-no-devices ()
@@ -798,6 +851,7 @@
                      (insert (cond
                               ((string-match-p "mtp-detect" program) fixture-detect)
                               ((string-match-p "mtp-files" program) fixture-files)
+                              ((string-match-p "mtp-folders" program) "")
                               (t "")))))
                  0))
               ((symbol-function 'customize-save-variable)

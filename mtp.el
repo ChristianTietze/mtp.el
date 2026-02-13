@@ -59,6 +59,11 @@
   :type 'string
   :group 'mtp)
 
+(defcustom mtp-folders-program "mtp-folders"
+  "Path to the mtp-folders program."
+  :type 'string
+  :group 'mtp)
+
 (defcustom mtp-getfile-program "mtp-getfile"
   "Path to the mtp-getfile program."
   :type 'string
