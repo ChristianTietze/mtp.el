@@ -40,6 +40,7 @@
 
 (require 'mtp-tramp)
 (require 'mtp-backend)
+(require 'cl-lib)
 
 (defgroup mtp nil
   "Access MTP devices from Emacs."
@@ -137,6 +138,18 @@ append _2 _3 etc. on collision, add to known devices, persist."
            (cons (cons serial (list :name name :bookmarks nil))
                  mtp-known-devices))
           name))))
+
+(defun mtp-device-name (serial)
+  "Return the user-facing name for device with SERIAL.
+Returns nil if SERIAL is not in `mtp-known-devices'."
+  (plist-get (alist-get serial mtp-known-devices nil nil #'equal) :name))
+
+(defun mtp-resolve-device-name (name)
+  "Return the serial number for device with user-facing NAME.
+Returns nil if NAME is not found in `mtp-known-devices'."
+  (car (cl-find-if (lambda (entry)
+                     (equal name (plist-get (cdr entry) :name)))
+                   mtp-known-devices)))
 
 (provide 'mtp)
 

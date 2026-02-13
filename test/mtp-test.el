@@ -625,6 +625,34 @@
   (should-error (mtp-device-register (list :model "Device"))
                 :type 'error))
 
+(ert-deftest mtp-test-device-name-known-serial ()
+  (let ((mtp-known-devices '(("SNA5X0000000001" :name "MySupernote" :bookmarks nil)
+                             ("SERIAL2" :name "OtherDevice" :bookmarks nil))))
+    (should (equal "MySupernote" (mtp-device-name "SNA5X0000000001")))
+    (should (equal "OtherDevice" (mtp-device-name "SERIAL2")))))
+
+(ert-deftest mtp-test-device-name-unknown-serial ()
+  (let ((mtp-known-devices '(("SNA5X0000000001" :name "MySupernote" :bookmarks nil))))
+    (should (null (mtp-device-name "UNKNOWN")))))
+
+(ert-deftest mtp-test-device-name-empty-registry ()
+  (let ((mtp-known-devices nil))
+    (should (null (mtp-device-name "SERIAL")))))
+
+(ert-deftest mtp-test-resolve-device-name-known-name ()
+  (let ((mtp-known-devices '(("SNA5X0000000001" :name "MySupernote" :bookmarks nil)
+                             ("SERIAL2" :name "OtherDevice" :bookmarks nil))))
+    (should (equal "SNA5X0000000001" (mtp-resolve-device-name "MySupernote")))
+    (should (equal "SERIAL2" (mtp-resolve-device-name "OtherDevice")))))
+
+(ert-deftest mtp-test-resolve-device-name-unknown-name ()
+  (let ((mtp-known-devices '(("SNA5X0000000001" :name "MySupernote" :bookmarks nil))))
+    (should (null (mtp-resolve-device-name "UnknownDevice")))))
+
+(ert-deftest mtp-test-resolve-device-name-empty-registry ()
+  (let ((mtp-known-devices nil))
+    (should (null (mtp-resolve-device-name "SomeDevice")))))
+
 (ert-deftest mtp-test-maybe-open-connection-single-device ()
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt"))
         (fixture-files (mtp-test-read-fixture "mtp-files-minimal.txt"))
