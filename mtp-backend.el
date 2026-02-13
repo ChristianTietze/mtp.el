@@ -203,6 +203,138 @@ Signals file-error if the program exits with non-zero status."
              (objects (delq nil (mapcar #'mtp--parse-files-object blocks))))
         objects))))
 
+(defun mtp-backend-get-file (program object-id local-path)
+  "Download file with OBJECT-ID to LOCAL-PATH using PROGRAM.
+PROGRAM is the path to mtp-getfile executable.
+OBJECT-ID is an integer object handle.
+LOCAL-PATH is the destination file path (absolute).
+Returns LOCAL-PATH on success.
+Signals file-error with stderr contents if program exits non-zero."
+  (let ((stderr-file (make-temp-file "mtp-getfile-stderr")))
+    (unwind-protect
+        (let ((exit-code (call-process program nil
+                                       (list nil stderr-file)
+                                       nil
+                                       (number-to-string object-id)
+                                       local-path)))
+          (if (zerop exit-code)
+              local-path
+            (let ((stderr-contents
+                   (with-temp-buffer
+                     (insert-file-contents stderr-file)
+                     (buffer-string))))
+              (signal 'file-error
+                      (list (format "%s exited with code %d: %s"
+                                    program exit-code
+                                    (string-trim stderr-contents)))))))
+      (when (file-exists-p stderr-file)
+        (delete-file stderr-file)))))
+
+(defun mtp-backend-send-file (program local-path parent-id storage-id)
+  "Upload LOCAL-PATH to MTP device under PARENT-ID in STORAGE-ID using PROGRAM.
+PROGRAM is the path to mtp-sendfile executable.
+LOCAL-PATH is the source file path (absolute).
+PARENT-ID is the integer object handle of the parent directory (or 0 for root).
+STORAGE-ID is the integer storage area identifier.
+Returns t on success.
+Signals file-error with stderr contents if program exits non-zero."
+  (let ((stderr-file (make-temp-file "mtp-sendfile-stderr")))
+    (unwind-protect
+        (let ((exit-code (call-process program nil
+                                       (list nil stderr-file)
+                                       nil
+                                       local-path
+                                       (number-to-string parent-id)
+                                       (number-to-string storage-id))))
+          (if (zerop exit-code)
+              t
+            (let ((stderr-contents
+                   (with-temp-buffer
+                     (insert-file-contents stderr-file)
+                     (buffer-string))))
+              (signal 'file-error
+                      (list (format "%s exited with code %d: %s"
+                                    program exit-code
+                                    (string-trim stderr-contents)))))))
+      (when (file-exists-p stderr-file)
+        (delete-file stderr-file)))))
+
+(defun mtp-backend-delete-file (program object-id)
+  "Delete file with OBJECT-ID from MTP device using PROGRAM.
+PROGRAM is the path to mtp-delfile executable.
+OBJECT-ID is an integer object handle.
+Returns t on success.
+Signals file-error with stderr contents if program exits non-zero."
+  (let ((stderr-file (make-temp-file "mtp-delfile-stderr")))
+    (unwind-protect
+        (let ((exit-code (call-process program nil
+                                       (list nil stderr-file)
+                                       nil
+                                       (number-to-string object-id))))
+          (if (zerop exit-code)
+              t
+            (let ((stderr-contents
+                   (with-temp-buffer
+                     (insert-file-contents stderr-file)
+                     (buffer-string))))
+              (signal 'file-error
+                      (list (format "%s exited with code %d: %s"
+                                    program exit-code
+                                    (string-trim stderr-contents)))))))
+      (when (file-exists-p stderr-file)
+        (delete-file stderr-file)))))
+
+(defun mtp-backend-make-directory (program name parent-id storage-id)
+  "Create directory NAME on MTP device using PROGRAM.
+PROGRAM is the path to mtp-newfolder executable.
+NAME is the directory name to create.
+PARENT-ID is the integer object handle of the parent directory (or 0 for root).
+STORAGE-ID is the integer storage area identifier.
+Returns t on success.
+Signals file-error with stderr contents if program exits non-zero."
+  (let ((stderr-file (make-temp-file "mtp-newfolder-stderr")))
+    (unwind-protect
+        (let ((exit-code (call-process program nil
+                                       (list nil stderr-file)
+                                       nil
+                                       name
+                                       (number-to-string parent-id)
+                                       (number-to-string storage-id))))
+          (if (zerop exit-code)
+              t
+            (let ((stderr-contents
+                   (with-temp-buffer
+                     (insert-file-contents stderr-file)
+                     (buffer-string))))
+              (signal 'file-error
+                      (list (format "%s exited with code %d: %s"
+                                    program exit-code
+                                    (string-trim stderr-contents)))))))
+      (when (file-exists-p stderr-file)
+        (delete-file stderr-file)))))
+
+(defun mtp-backend-rename-file (get-program send-program del-program source-id dest-parent-id dest-storage-id new-name)
+  "Rename file with SOURCE-ID to NEW-NAME on MTP device.
+GET-PROGRAM is the path to mtp-getfile executable.
+SEND-PROGRAM is the path to mtp-sendfile executable.
+DEL-PROGRAM is the path to mtp-delfile executable.
+SOURCE-ID is the integer object handle of the file to rename.
+DEST-PARENT-ID is the integer object handle of the destination parent directory.
+DEST-STORAGE-ID is the integer storage area identifier for the destination.
+NEW-NAME is the new filename (not a path).
+Returns t on success.
+Signals file-error if any operation fails.
+Implementation uses copy+delete since MoveObject is unsupported."
+  (let ((temp-dir (make-temp-file "mtp-rename" t)))
+    (unwind-protect
+        (let ((local-path (expand-file-name new-name temp-dir)))
+          (mtp-backend-get-file get-program source-id local-path)
+          (mtp-backend-send-file send-program local-path dest-parent-id dest-storage-id)
+          (mtp-backend-delete-file del-program source-id)
+          t)
+      (when (file-exists-p temp-dir)
+        (delete-directory temp-dir t)))))
+
 (provide 'mtp-backend)
 
 ;;; mtp-backend.el ends here
