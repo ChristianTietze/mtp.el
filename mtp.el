@@ -70,7 +70,7 @@
   :type 'string
   :group 'mtp)
 
-(defcustom mtp-sendfile-program "mtp-sendfile"
+(defcustom mtp-sendfile-program "mtp-send"
   "Path to the mtp-sendfile program."
   :type 'string
   :group 'mtp)

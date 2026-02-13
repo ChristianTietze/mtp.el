@@ -5,7 +5,7 @@ BATCH    := $(EMACS) $(INIT_DIR) --batch
 SRCS     := mtp.el mtp-tramp.el mtp-backend.el
 TESTS    := test/mtp-test.el
 
-.PHONY: all compile lint test test-integ clean
+.PHONY: all compile lint test test-integ tools clean
 
 all: compile lint test
 
@@ -42,5 +42,12 @@ test:
 test-integ:
 	sh test/test-integ.sh
 
+tools:
+	@if ! pkg-config --exists libmtp; then \
+		echo "Error: libmtp not found. Install with: brew install libmtp"; \
+		exit 1; \
+	fi
+	$(CC) $(shell pkg-config --cflags libmtp) -o tools/mtp-send tools/mtp-send.c $(shell pkg-config --libs libmtp)
+
 clean:
-	rm -f *.elc
+	rm -f *.elc tools/mtp-send
