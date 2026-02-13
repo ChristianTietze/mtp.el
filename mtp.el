@@ -151,6 +151,89 @@ Returns nil if NAME is not found in `mtp-known-devices'."
                      (equal name (plist-get (cdr entry) :name)))
                    mtp-known-devices)))
 
+;;;###autoload
+(defun mtp-devices ()
+  "Return list of connected MTP device plists.
+Each plist contains :name, :model, :manufacturer, :serial, :bus, :devnum,
+:storage-id, :storage-total, and :storage-free.
+Returns nil if no devices are connected."
+  (mtp-backend-detect mtp-detect-program))
+
+(defun mtp-device-connected-p (&optional device)
+  "Check if DEVICE is connected.
+DEVICE can be a device name, serial number, or nil.
+If nil, returns non-nil if any device is connected.
+Returns the device plist if connected, nil otherwise."
+  (let ((devices (mtp-devices)))
+    (if device
+        (cl-find-if (lambda (dev)
+                      (or (equal device (plist-get dev :name))
+                          (equal device (plist-get dev :serial))))
+                    devices)
+      (and devices t))))
+
+(defun mtp--select-device (&optional force-prompt)
+  "Select an MTP device and return its plist.
+With no devices connected, signal user-error.
+With one device and FORCE-PROMPT nil, return it automatically.
+With multiple devices or FORCE-PROMPT non-nil, prompt via `completing-read'.
+Returns device plist with at least :name, :serial, and :model."
+  (let ((devices (mtp-devices)))
+    (cond
+     ((null devices)
+      (user-error "No MTP devices connected"))
+     ((and (= (length devices) 1) (not force-prompt))
+      (car devices))
+     (t
+      (let* ((choices (mapcar (lambda (dev)
+                                (cons (format "%s (%s)"
+                                             (plist-get dev :model)
+                                             (plist-get dev :serial))
+                                      dev))
+                              devices))
+             (choice (completing-read "Select MTP device: " choices nil t)))
+        (cdr (assoc choice choices)))))))
+
+;;;###autoload
+(defun mtp-browse (&optional device path)
+  "Open Dired at MTP device PATH.
+DEVICE is a device plist, name, or serial.  If nil, auto-select device.
+PATH defaults to \"/\".
+With prefix argument, always prompt for device selection."
+  (interactive "P")
+  (let* ((force-prompt (and (called-interactively-p 'any) device))
+         (dev (cond
+               ((and device (listp device))
+                (if force-prompt
+                    (mtp--select-device t)
+                  device))
+               ((stringp device)
+                (or (mtp-device-connected-p device)
+                    (user-error "Device %s not connected" device)))
+               (t
+                (mtp--select-device force-prompt))))
+         (name (mtp-device-register dev))
+         (file-path (format "/mtp:%s:%s" name (or path "/"))))
+    (dired file-path)))
+
+;;;###autoload
+(defun mtp-jump ()
+  "Jump to a bookmarked path on an MTP device.
+Selects device, shows bookmarks via `completing-read', and opens Dired.
+Uses per-device :bookmarks from `mtp-known-devices', or falls back
+to `mtp-default-bookmarks'."
+  (interactive)
+  (let* ((dev (mtp--select-device))
+         (serial (plist-get dev :serial))
+         (name (mtp-device-register dev))
+         (device-config (alist-get serial mtp-known-devices nil nil #'equal))
+         (bookmarks (or (plist-get device-config :bookmarks)
+                       mtp-default-bookmarks))
+         (bookmark-name (completing-read "Jump to: " (mapcar #'car bookmarks) nil t))
+         (bookmark-path (alist-get bookmark-name bookmarks nil nil #'equal))
+         (file-path (format "/mtp:%s:%s" name bookmark-path)))
+    (dired file-path)))
+
 (provide 'mtp)
 
 ;;; mtp.el ends here

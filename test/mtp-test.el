@@ -653,6 +653,67 @@
   (let ((mtp-known-devices nil))
     (should (null (mtp-resolve-device-name "SomeDevice")))))
 
+(ert-deftest mtp-test-devices-with-connected-device ()
+  (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-detect)))
+                 0)))
+      (let ((devices (mtp-devices)))
+        (should (= 1 (length devices)))
+        (let ((dev (car devices)))
+          (should (equal "Ratta" (plist-get dev :manufacturer)))
+          (should (equal "Supernote A5 X" (plist-get dev :model)))
+          (should (equal "SNA5X0000000000" (plist-get dev :serial))))))))
+
+(ert-deftest mtp-test-devices-no-devices ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile _buffer _display &rest _args)
+               0)))
+    (let ((devices (mtp-devices)))
+      (should (null devices)))))
+
+(ert-deftest mtp-test-device-connected-p-by-serial ()
+  (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-detect)))
+                 0)))
+      (should (mtp-device-connected-p "SNA5X0000000000"))
+      (should-not (mtp-device-connected-p "UNKNOWN")))))
+
+(ert-deftest mtp-test-device-connected-p-by-name ()
+  (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-detect)))
+                 0)))
+      (should (mtp-device-connected-p "Supernote_A5_X"))
+      (should-not (mtp-device-connected-p "UnknownDevice")))))
+
+(ert-deftest mtp-test-device-connected-p-any-device ()
+  (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-detect)))
+                 0)))
+      (should (mtp-device-connected-p)))))
+
+(ert-deftest mtp-test-device-connected-p-no-devices ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile _buffer _display &rest _args)
+               0)))
+    (should-not (mtp-device-connected-p))
+    (should-not (mtp-device-connected-p "SomeDevice"))))
+
 (ert-deftest mtp-test-maybe-open-connection-single-device ()
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt"))
         (fixture-files (mtp-test-read-fixture "mtp-files-minimal.txt"))
