@@ -1,0 +1,4 @@
+libmtp version: 1.1.21
+
+Device 0 (VID=2207 and PID=0018) is a Ratta Supernote A5 X.
+Listing File Information on Device with name: Supernote A5 X

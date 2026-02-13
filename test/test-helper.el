@@ -11,6 +11,10 @@ Returns mock paths for mtp-* programs, delegates to original for others."
       (concat "/usr/local/bin/" command)
     (funcall mtp-test--original-executable-find command remote)))
 
+(defvar mtp-test-directory
+  (file-name-directory (or load-file-name (buffer-file-name)))
+  "Directory containing the test files.")
+
 (provide 'test-helper)
 
 ;;; test-helper.el ends here

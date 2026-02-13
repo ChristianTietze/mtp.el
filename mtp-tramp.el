@@ -23,6 +23,7 @@
 
 (require 'tramp)
 (require 'mtp-backend)
+(require 'cl-lib)
 
 (defconst mtp-tramp-method
   (if (bound-and-true-p tramp-gvfs-enabled)
@@ -50,6 +51,95 @@
 (defun mtp-tramp-parse-device-names (_ignore)
   "Return a list of (nil host) tuples for MTP device completion."
   nil)
+
+(defun mtp-tramp-build-object-tree (objects)
+  "Build object-tree hash-table from flat OBJECTS list.
+Each object plist is indexed by its :id.  Returns a hash-table
+mapping object-id (integer) to object plist."
+  (let ((tree (make-hash-table :test 'eql)))
+    (dolist (obj objects)
+      (when-let ((id (plist-get obj :id)))
+        (puthash id obj tree)))
+    tree))
+
+(defun mtp-tramp-build-path-index (object-tree)
+  "Build path-index hash-table from OBJECT-TREE.
+Returns two values: (1) hash-table mapping absolute paths to object-ids,
+and (2) list of root object-ids.
+Walks parent-id chains to reconstruct paths, memoizing results.
+Orphaned objects (parent-id references nonexistent object) are skipped."
+  (let ((path-index (make-hash-table :test 'equal))
+        (path-cache (make-hash-table :test 'eql))
+        (root-objects '()))
+    (maphash
+     (lambda (id obj)
+       (let ((parent-id (plist-get obj :parent-id)))
+         (when (zerop parent-id)
+           (push id root-objects))
+         (let ((path (mtp-tramp--build-path obj object-tree path-cache)))
+           (when path
+             (puthash path id path-index)))))
+     object-tree)
+    (list path-index root-objects)))
+
+(defun mtp-tramp--build-path (obj object-tree path-cache)
+  "Reconstruct absolute path for OBJ by walking parent chain.
+OBJECT-TREE is the hash-table of all objects.
+PATH-CACHE is a hash-table for memoized paths (id -> path).
+Returns path string or nil if parent chain is broken."
+  (let ((id (plist-get obj :id)))
+    (or (gethash id path-cache)
+        (let ((parent-id (plist-get obj :parent-id))
+              (name (plist-get obj :name)))
+          (cond
+           ((zerop parent-id)
+            (let ((path (concat "/" name)))
+              (puthash id path path-cache)
+              path))
+           (t
+            (when-let* ((parent-obj (gethash parent-id object-tree))
+                        (parent-path (mtp-tramp--build-path parent-obj object-tree path-cache)))
+              (let ((path (concat parent-path "/" name)))
+                (puthash id path path-cache)
+                path))))))))
+
+(defun mtp-tramp-resolve-path (path-index object-tree path)
+  "Look up PATH and return its object plist.
+PATH-INDEX is a hash-table mapping paths to object-ids.
+OBJECT-TREE is a hash-table mapping object-ids to object plists.
+PATH is an absolute path string.
+Returns the full object plist if found, or nil if not found."
+  (when-let ((id (gethash path path-index)))
+    (gethash id object-tree)))
+
+(defun mtp-tramp-object-id (path-index path)
+  "Look up PATH and return its object-id.
+PATH-INDEX is a hash-table mapping paths to object-ids.
+PATH is an absolute path string.
+Returns the integer object-id if found, or nil if not found."
+  (gethash path path-index))
+
+(defun mtp-tramp-children (object-tree path-index path)
+  "Return list of child object plists for directory PATH.
+OBJECT-TREE is a hash-table mapping object-ids to object plists.
+PATH-INDEX is a hash-table mapping paths to object-ids.
+PATH is an absolute path string for a directory.
+Returns a list of object plists whose :parent-id matches the
+object-id of PATH.  For root path \"/\", returns all objects
+with :parent-id equal to 0.  Returns nil if PATH does not exist
+or has no children."
+  (let ((parent-id
+         (if (string= path "/")
+             0
+           (mtp-tramp-object-id path-index path))))
+    (when parent-id
+      (let ((children '()))
+        (maphash
+         (lambda (_id obj)
+           (when (= (plist-get obj :parent-id) parent-id)
+             (push obj children)))
+         object-tree)
+        children))))
 
 (defconst mtp-tramp-file-name-handler-alist
   '((access-file . tramp-handle-access-file)
@@ -159,26 +249,115 @@ DIRECTORY RECURSIVE TRASH are currently ignored."
 FILENAME TRASH are currently ignored."
   (ignore filename trash))
 
-(defun mtp-tramp-handle-directory-files-and-attributes
-    (directory &optional full match nosort id-format count)
-  "Like `directory-files-and-attributes' for Tramp MTP files.
-DIRECTORY FULL MATCH NOSORT ID-FORMAT COUNT are currently ignored."
-  (ignore directory full match nosort id-format count))
+(defun mtp-tramp--get-cache (vec property)
+  "Get connection property PROPERTY from VEC."
+  (tramp-get-connection-property vec property))
+
+(defun mtp-tramp--normalize-path (path)
+  "Normalize PATH by removing trailing slashes."
+  (if (and (> (length path) 1) (string-suffix-p "/" path))
+      (substring path 0 -1)
+    path))
+
+(defun mtp-tramp--object-to-attributes (obj vec)
+  "Convert MTP object plist OBJ to file attributes format.
+VEC is the Tramp file name vector.
+Returns an 11-element list as described by the `file-attributes' function."
+  (let* ((type (plist-get obj :type))
+         (size (plist-get obj :size))
+         (mtime (plist-get obj :mtime))
+         (uid (mtp-tramp--get-cache vec "uid-string"))
+         (gid (mtp-tramp--get-cache vec "gid-string"))
+         (obj-id (plist-get obj :id)))
+    (list
+     (if (eq type 'dir) t nil)
+     1
+     uid
+     gid
+     tramp-time-dont-know
+     (if (and mtime (> mtime 0))
+         (seconds-to-time mtime)
+       tramp-time-dont-know)
+     tramp-time-dont-know
+     size
+     (if (eq type 'dir) "drwxr-xr-x" "-rw-r--r--")
+     obj-id
+     0)))
 
 (defun mtp-tramp-handle-file-attributes (filename &optional id-format)
   "Like `file-attributes' for Tramp MTP files.
-FILENAME ID-FORMAT are currently ignored."
-  (ignore filename id-format))
-
-(defun mtp-tramp-handle-file-executable-p (filename)
-  "Like `file-executable-p' for Tramp MTP files.
-FILENAME is currently ignored."
-  (ignore filename))
+FILENAME is the file name to get attributes for.
+ID-FORMAT is currently ignored."
+  (ignore id-format)
+  (with-parsed-tramp-file-name filename nil
+    (mtp-tramp-maybe-open-connection v)
+    (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
+           (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
+           (normalized (mtp-tramp--normalize-path localname)))
+      (if (string= normalized "/")
+          (list t 1 "mtp" "mtp"
+                tramp-time-dont-know tramp-time-dont-know tramp-time-dont-know
+                0 "drwxr-xr-x" 0 0)
+        (when-let ((obj (mtp-tramp-resolve-path path-index object-tree normalized)))
+          (mtp-tramp--object-to-attributes obj v))))))
 
 (defun mtp-tramp-handle-file-exists-p (filename)
   "Like `file-exists-p' for Tramp MTP files.
-FILENAME is currently ignored."
-  (ignore filename))
+FILENAME is the file name to check."
+  (with-parsed-tramp-file-name filename nil
+    (mtp-tramp-maybe-open-connection v)
+    (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
+           (normalized (mtp-tramp--normalize-path localname)))
+      (or (string= normalized "/")
+          (not (null (gethash normalized path-index)))))))
+
+(defun mtp-tramp-handle-directory-files-and-attributes
+    (directory &optional full match nosort id-format count)
+  "Like `directory-files-and-attributes' for Tramp MTP files.
+DIRECTORY is the directory to list.
+FULL, MATCH, NOSORT, ID-FORMAT, COUNT are optional parameters."
+  (ignore id-format)
+  (with-parsed-tramp-file-name directory nil
+    (mtp-tramp-maybe-open-connection v)
+    (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
+           (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
+           (normalized (mtp-tramp--normalize-path localname))
+           (children (mtp-tramp-children object-tree path-index normalized))
+           (result '()))
+      (when children
+        (dolist (child children)
+          (let* ((name (plist-get child :name))
+                 (attrs (mtp-tramp--object-to-attributes child v)))
+            (when (or (not match) (string-match-p match name))
+              (push (cons (if full (concat directory name) name) attrs) result)))))
+      (let* ((dir-attrs (if (string= normalized "/")
+                            (list t 1 "mtp" "mtp"
+                                  tramp-time-dont-know tramp-time-dont-know tramp-time-dont-know
+                                  0 "drwxr-xr-x" 0 0)
+                          (when-let ((dir-obj (mtp-tramp-resolve-path path-index object-tree normalized)))
+                            (mtp-tramp--object-to-attributes dir-obj v))))
+             (parent-attrs (if (string= normalized "/")
+                               dir-attrs
+                             (let ((parent-path (file-name-directory (directory-file-name normalized))))
+                               (when-let ((parent-obj (mtp-tramp-resolve-path path-index object-tree parent-path)))
+                                 (mtp-tramp--object-to-attributes parent-obj v))))))
+        (when dir-attrs
+          (push (cons (if full (concat directory ".") ".") dir-attrs) result))
+        (when parent-attrs
+          (push (cons (if full (concat directory "..") "..") parent-attrs) result)))
+      (unless nosort
+        (setq result (sort result (lambda (a b) (string< (car a) (car b))))))
+      (when (and count (> count 0))
+        (setq result (seq-take result count)))
+      result)))
+
+(defun mtp-tramp-handle-file-executable-p (filename)
+  "Like `file-executable-p' for Tramp MTP files.
+MTP files are never executable.
+FILENAME is currently ignored for correctness."
+  (with-parsed-tramp-file-name filename nil
+    (ignore v localname)
+    nil))
 
 (defun mtp-tramp-handle-file-local-copy (filename)
   "Like `file-local-copy' for Tramp MTP files.
@@ -192,8 +371,8 @@ FILENAME DIRECTORY are currently ignored."
 
 (defun mtp-tramp-handle-file-readable-p (filename)
   "Like `file-readable-p' for Tramp MTP files.
-FILENAME is currently ignored."
-  (ignore filename))
+FILENAME is the file name to check."
+  (mtp-tramp-handle-file-exists-p filename))
 
 (defun mtp-tramp-handle-file-system-info (filename)
   "Like `file-system-info' for Tramp MTP files.
@@ -202,8 +381,11 @@ FILENAME is currently ignored."
 
 (defun mtp-tramp-handle-file-writable-p (filename)
   "Like `file-writable-p' for Tramp MTP files.
-FILENAME is currently ignored."
-  (ignore filename))
+All MTP files are considered writable.
+FILENAME is parsed for correctness."
+  (with-parsed-tramp-file-name filename nil
+    (ignore v localname)
+    t))
 
 (defun mtp-tramp-handle-make-directory (dir &optional parents)
   "Like `make-directory' for Tramp MTP files.
@@ -221,6 +403,81 @@ FILENAME NEWNAME OK-IF-ALREADY-EXISTS are currently ignored."
   "Like `write-region' for Tramp MTP files.
 START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are currently ignored."
   (ignore start end filename append visit lockname mustbenew))
+
+(declare-function mtp-device-register "mtp")
+(declare-function mtp-detect-program "mtp")
+(declare-function mtp-files-program "mtp")
+(declare-function mtp-known-devices "mtp")
+
+(defun mtp-tramp-maybe-open-connection (vec)
+  "Open connection for VEC if not already connected.
+Returns immediately if process is alive.
+Detects device, builds cache, creates dummy process."
+  (unless (tramp-connectable-p vec)
+    (throw 'non-essential 'non-essential))
+  (let ((buf (tramp-get-connection-buffer vec))
+        (p (get-buffer-process (tramp-get-connection-buffer vec))))
+    (unless (process-live-p p)
+      (save-match-data
+        (when (and p (processp p))
+          (delete-process p))
+        (with-tramp-progress-reporter vec 3 "Detecting MTP devices"
+          (let* ((devices (mtp-backend-detect (symbol-value 'mtp-detect-program)))
+                 (host (tramp-file-name-host vec))
+                 (device nil))
+            (unless devices
+              (tramp-error vec 'file-error "No MTP devices connected"))
+            (cond
+             ((string-empty-p host)
+              (if (= 1 (length devices))
+                  (setq device (car devices))
+                (let ((names (mapcar (lambda (d)
+                                       (or (plist-get
+                                            (alist-get (plist-get d :serial)
+                                                       (symbol-value 'mtp-known-devices)
+                                                       nil nil #'equal)
+                                            :name)
+                                           (plist-get d :model)))
+                                     devices)))
+                  (tramp-error vec 'file-error
+                               "Multiple devices connected, specify one: %s"
+                               (string-join names ", ")))))
+             (t
+              (setq device
+                    (or (cl-find-if
+                         (lambda (d)
+                           (let ((known (alist-get (plist-get d :serial)
+                                                   (symbol-value 'mtp-known-devices)
+                                                   nil nil #'equal)))
+                             (and known (equal host (plist-get known :name)))))
+                         devices)
+                        (cl-find-if
+                         (lambda (d)
+                           (or (equal host (plist-get d :model))
+                               (equal host (plist-get d :serial))))
+                         devices)))
+              (unless device
+                (tramp-error vec 'file-error "Device not found: %s" host))))
+            (require 'mtp)
+            (let ((device-name (mtp-device-register device)))
+              (plist-put device :name device-name))
+            (with-tramp-progress-reporter vec 3 "Listing files on device"
+              (let* ((objects (mtp-backend-list-files (symbol-value 'mtp-files-program)))
+                     (object-tree (mtp-tramp-build-object-tree objects))
+                     (index-and-roots (mtp-tramp-build-path-index object-tree))
+                     (path-index (car index-and-roots))
+                     (root-objects (cadr index-and-roots)))
+                (tramp-set-connection-property vec "mtp-device" device)
+                (tramp-set-connection-property vec "mtp-object-tree" object-tree)
+                (tramp-set-connection-property vec "mtp-path-index" path-index)
+                (tramp-set-connection-property vec "mtp-root-objects" root-objects)
+                (tramp-set-connection-property vec "uid-string" "mtp")
+                (tramp-set-connection-property vec "gid-string" "mtp")
+                (let ((proc (make-pipe-process
+                             :name (tramp-get-connection-name vec)
+                             :buffer buf)))
+                  (set-process-sentinel proc #'tramp-process-sentinel)
+                  (tramp-set-connection-property proc "connected" t))))))))))
 
 (provide 'mtp-tramp)
 

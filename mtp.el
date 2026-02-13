@@ -112,6 +112,32 @@ Can be a device name, serial number, or nil."
 
 (mtp-backend-check-dependencies mtp-detect-program)
 
+(defun mtp-device-register (device)
+  "Register DEVICE in `mtp-known-devices' and return its name.
+DEVICE is a plist with at least :serial and :model.
+If serial already exists, return existing name.
+Otherwise generate unique name from model (spaces to underscores),
+append _2 _3 etc. on collision, add to known devices, persist."
+  (let ((serial (plist-get device :serial))
+        (model (plist-get device :model)))
+    (unless (and serial model)
+      (error "Device missing required fields :serial or :model"))
+    (or (plist-get (alist-get serial mtp-known-devices nil nil #'equal) :name)
+        (let* ((base-name (replace-regexp-in-string " " "_" model))
+               (name base-name)
+               (counter 2)
+               (existing-names (mapcar (lambda (entry)
+                                         (plist-get (cdr entry) :name))
+                                       mtp-known-devices)))
+          (while (member name existing-names)
+            (setq name (format "%s_%d" base-name counter)
+                  counter (1+ counter)))
+          (customize-save-variable
+           'mtp-known-devices
+           (cons (cons serial (list :name name :bookmarks nil))
+                 mtp-known-devices))
+          name))))
+
 (provide 'mtp)
 
 ;;; mtp.el ends here

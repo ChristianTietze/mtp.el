@@ -1,0 +1,88 @@
+libmtp version: 1.1.21
+
+Device 0 (VID=2207 and PID=0018) is a Ratta Supernote A5 X.
+Listing File Information on Device with name: Supernote A5 X
+File ID: 1
+   Filename: Document
+   File size 0 (0 KB) bytes
+   Parent ID: 0
+   Storage ID: 0x00010001
+   Filetype: FOLDER
+File ID: 2
+   Filename: Note
+   File size 0 (0 KB) bytes
+   Parent ID: 0
+   Storage ID: 0x00010001
+   Filetype: FOLDER
+File ID: 3
+   Filename: EXPORT
+   File size 0 (0 KB) bytes
+   Parent ID: 0
+   Storage ID: 0x00010001
+   Filetype: FOLDER
+File ID: 4
+   Filename: INBOX
+   File size 0 (0 KB) bytes
+   Parent ID: 0
+   Storage ID: 0x00010001
+   Filetype: FOLDER
+File ID: 5
+   Filename: MyStyle
+   File size 0 (0 KB) bytes
+   Parent ID: 0
+   Storage ID: 0x00010001
+   Filetype: FOLDER
+File ID: 6
+   Filename: SCREENSHOT
+   File size 0 (0 KB) bytes
+   Parent ID: 0
+   Storage ID: 0x00010001
+   Filetype: FOLDER
+File ID: 100
+   Filename: Meeting Notes.pdf
+   File size 524288 (512 KB) bytes
+   Parent ID: 1
+   Storage ID: 0x00010001
+   Filetype: unknown
+File ID: 101
+   Filename: Project Plan.pdf
+   File size 1048576 (1024 KB) bytes
+   Parent ID: 1
+   Storage ID: 0x00010001
+   Filetype: unknown
+File ID: 200
+   Filename: sketch.note
+   File size 2097152 (2048 KB) bytes
+   Parent ID: 2
+   Storage ID: 0x00010001
+   Filetype: unknown
+File ID: 300
+   Filename: exported_file.pdf
+   File size 0 (0 KB) bytes
+   Parent ID: 3
+   Storage ID: 0x00010001
+   Filetype: unknown
+File ID: 301
+   Filename: Daily Summary Report.pdf
+   File size 3145728 (3072 KB) bytes
+   Parent ID: 3
+   Storage ID: 0x00010001
+   Filetype: unknown
+File ID: 400
+   Filename: inbox_item.pdf
+   File size 4194304 (4096 KB) bytes
+   Parent ID: 4
+   Storage ID: 0x00010001
+   Filetype: unknown
+File ID: 500
+   Filename: custom.style
+   File size 8192 (8 KB) bytes
+   Parent ID: 5
+   Storage ID: 0x00010001
+   Filetype: unknown
+File ID: 600
+   Filename: screen_2024_01_15.png
+   File size 5242880 (5120 KB) bytes
+   Parent ID: 6
+   Storage ID: 0x00010001
+   Filetype: PNG Image

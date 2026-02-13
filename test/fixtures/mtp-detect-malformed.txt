@@ -1,0 +1,41 @@
+libmtp version: 1.1.21
+
+Listing raw device(s)
+Device 0 (VID=1234 and PID=5678) is a Unknown Broken Device.
+Device 1 (VID=2a72 and PID=0003) is a Ratta Supernote A5 X.
+   Found 2 device(s):
+   Unknown: Broken Device (1234:5678) @ bus 2, dev 1
+   Ratta: Supernote A5 X (2a72:0003) @ bus 20, dev 4
+Attempting to connect device(s)
+USB low-level info (bcdUSB): 512
+   bDeviceClass: 0
+   bDeviceSubClass: 0
+   Device version (bcdDevice): 13600
+   Device description: (NULL)
+   Remote object order: Don't care / no order
+PTP: Opening session
+Detect: Successfully connected 2 MTP device(s)
+USB Device ID 0x1234:0x5678 (2,1)
+Device flags: 0x00000000
+Manufacturer: Unknown
+  Model: Broken Device
+
+USB Device ID 0x0a72:0x0003 (20,4)
+Device flags: 0x00000000
+Manufacturer: Ratta
+  Model: Supernote A5 X
+  Serial number: SNA5X0000000000
+  Device version: 53.48
+  Friendly name: (NULL)
+  Synchronization partner: (NULL)
+  Battery level 100 of 100 (100%)
+Storage Devices:
+  StorageID: 0x00010001
+    StorageType: 0x0003 fixed RAM storage
+    FilesystemType: 0x0002 generic hierarchical
+    AccessCapability: 0x0000 read/write
+    MaxCapacity: 25769803776
+    FreeSpaceInBytes: 5590425600
+    FreeSpaceInObjects: 4294967295
+    StorageDescription: Internal shared storage
+    VolumeIdentifier: SD1234-5678

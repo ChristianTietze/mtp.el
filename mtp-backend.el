@@ -30,6 +30,179 @@ Signal an error if not found, otherwise return nil."
     (error "Mtp.el: required program '%s' not found.  Install with: brew install libmtp"
            program)))
 
+(defun mtp--split-detect-blocks (output)
+  "Split mtp-detect OUTPUT into individual device block strings.
+Returns a list of strings, one per device section."
+  (let ((blocks '())
+        (current-block nil)
+        (in-device nil))
+    (with-temp-buffer
+      (insert output)
+      (goto-char (point-min))
+      (while (not (eobp))
+        (let ((line (buffer-substring-no-properties
+                     (line-beginning-position) (line-end-position))))
+          (cond
+           ((string-match (rx bol "USB Device ID " (+ (any "0-9a-fA-Fx:"))) line)
+            (when current-block
+              (push (string-join (reverse current-block) "\n") blocks))
+            (setq current-block (list line)
+                  in-device t))
+           (in-device
+            (push line current-block))))
+        (forward-line 1))
+      (when current-block
+        (push (string-join (reverse current-block) "\n") blocks)))
+    (reverse blocks)))
+
+(defun mtp--parse-detect-device (block)
+  "Parse a single device BLOCK string into a device plist.
+Returns nil if required fields are missing."
+  (let ((manufacturer nil)
+        (model nil)
+        (serial nil)
+        (bus 0)
+        (devnum 0)
+        (storage-id nil)
+        (storage-total nil)
+        (storage-free nil))
+    (with-temp-buffer
+      (insert block)
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol "USB Device ID "
+                                    (+ (any "0-9a-fA-Fx:"))
+                                    " (" (group (+ digit)) "," (group (+ digit)) ")")
+                                nil t)
+        (setq bus (string-to-number (match-string 1))
+              devnum (string-to-number (match-string 2))))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol "Manufacturer: " (group (+ not-newline))) nil t)
+        (setq manufacturer (match-string 1)))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (+ space) "Model: " (group (+ not-newline))) nil t)
+        (setq model (match-string 1)))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (+ space) "Serial number: " (group (+ not-newline))) nil t)
+        (setq serial (match-string 1)))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (* space) "StorageID: 0x" (group (+ xdigit))) nil t)
+        (setq storage-id (string-to-number (match-string 1) 16)))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (+ space) "MaxCapacity: " (group (+ digit))) nil t)
+        (setq storage-total (string-to-number (match-string 1))))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (+ space) "FreeSpaceInBytes: " (group (+ digit))) nil t)
+        (setq storage-free (string-to-number (match-string 1)))))
+    (when (and manufacturer model serial)
+      (list :manufacturer manufacturer
+            :model model
+            :name (replace-regexp-in-string " " "_" model)
+            :serial serial
+            :bus bus
+            :devnum devnum
+            :storage-id storage-id
+            :storage-total storage-total
+            :storage-free storage-free))))
+
+(defun mtp-backend-detect (program)
+  "Call PROGRAM to detect MTP devices and return list of device plists.
+Each plist contains :name, :model, :manufacturer, :serial, :bus, :devnum,
+:storage-id, :storage-total, and :storage-free.
+Returns nil if no devices are connected.
+Signals file-error if the program exits with non-zero status."
+  (with-temp-buffer
+    (let ((exit-code (call-process program nil (current-buffer) nil)))
+      (unless (zerop exit-code)
+        (signal 'file-error
+                (list (format "%s exited with code %d" program exit-code))))
+      (let* ((output (buffer-string))
+             (blocks (mtp--split-detect-blocks output))
+             (devices (delq nil (mapcar #'mtp--parse-detect-device blocks))))
+        devices))))
+
+(defun mtp--split-files-blocks (output)
+  "Split mtp-files OUTPUT into individual object block strings.
+Returns a list of strings, one per object section."
+  (let ((blocks '())
+        (current-block nil)
+        (in-object nil))
+    (with-temp-buffer
+      (insert output)
+      (goto-char (point-min))
+      (while (not (eobp))
+        (let ((line (buffer-substring-no-properties
+                     (line-beginning-position) (line-end-position))))
+          (cond
+           ((string-match (rx bol "File ID: " (+ digit)) line)
+            (when current-block
+              (push (string-join (reverse current-block) "\n") blocks))
+            (setq current-block (list line)
+                  in-object t))
+           ((and in-object (string-match (rx bol (* space) (not (any space))) line))
+            (push line current-block))
+           ((and in-object (string-match (rx bol (* space) eol) line))
+            nil)))
+        (forward-line 1))
+      (when current-block
+        (push (string-join (reverse current-block) "\n") blocks)))
+    (reverse blocks)))
+
+(defun mtp--parse-files-object (block)
+  "Parse a single object BLOCK string into an object plist.
+Returns nil if required fields (File ID or Filename) are missing."
+  (let ((id nil)
+        (name nil)
+        (size 0)
+        (type 'file)
+        (parent-id 0)
+        (storage-id 0)
+        (mtime 0))
+    (with-temp-buffer
+      (insert block)
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol "File ID: " (group (+ digit))) nil t)
+        (setq id (string-to-number (match-string 1))))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (* space) "Filename: " (group (+ not-newline))) nil t)
+        (setq name (match-string 1)))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (* space) "File size " (group (+ digit))) nil t)
+        (setq size (string-to-number (match-string 1))))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (* space) "Parent ID: " (group (+ digit))) nil t)
+        (setq parent-id (string-to-number (match-string 1))))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (* space) "Storage ID: 0x" (group (+ xdigit))) nil t)
+        (setq storage-id (string-to-number (match-string 1) 16)))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (* space) "Filetype: " (group (+ not-newline))) nil t)
+        (let ((filetype (match-string 1)))
+          (setq type (if (string-equal filetype "FOLDER") 'dir 'file)))))
+    (when (and id name)
+      (list :id id
+            :name name
+            :size size
+            :type type
+            :parent-id parent-id
+            :storage-id storage-id
+            :mtime mtime))))
+
+(defun mtp-backend-list-files (program)
+  "Call PROGRAM to list files on MTP device and return object plists.
+Each plist contains :id, :name, :size, :type, :parent-id,
+:storage-id, and :mtime.
+Returns nil if no files are present on device.
+Signals file-error if the program exits with non-zero status."
+  (with-temp-buffer
+    (let ((exit-code (call-process program nil (current-buffer) nil)))
+      (unless (zerop exit-code)
+        (signal 'file-error
+                (list (format "%s exited with code %d" program exit-code))))
+      (let* ((output (buffer-string))
+             (blocks (mtp--split-files-blocks output))
+             (objects (delq nil (mapcar #'mtp--parse-files-object blocks))))
+        objects))))
+
 (provide 'mtp-backend)
 
 ;;; mtp-backend.el ends here

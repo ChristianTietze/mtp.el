@@ -1,0 +1,56 @@
+libmtp version: 1.1.21
+
+Listing raw device(s)
+Device 0 (VID=2a72 and PID=0003) is a Ratta Supernote A5 X.
+Device 1 (VID=18d1 and PID=4ee1) is a Google Inc Pixel 7.
+   Found 2 device(s):
+   Ratta: Supernote A5 X (2a72:0003) @ bus 20, dev 4
+   Google Inc: Pixel 7 (18d1:4ee1) @ bus 1, dev 7
+Attempting to connect device(s)
+USB low-level info (bcdUSB): 512
+   bDeviceClass: 0
+   bDeviceSubClass: 0
+   Device version (bcdDevice): 13600
+   Device description: (NULL)
+   Remote object order: Don't care / no order
+PTP: Opening session
+Detect: Successfully connected 2 MTP device(s)
+USB Device ID 0x0a72:0x0003 (20,4)
+Device flags: 0x00000000
+Manufacturer: Ratta
+  Model: Supernote A5 X
+  Serial number: SNA5X0000000000
+  Device version: 53.48
+  Friendly name: (NULL)
+  Synchronization partner: (NULL)
+  Battery level 100 of 100 (100%)
+Storage Devices:
+  StorageID: 0x00010001
+    StorageType: 0x0003 fixed RAM storage
+    FilesystemType: 0x0002 generic hierarchical
+    AccessCapability: 0x0000 read/write
+    MaxCapacity: 25769803776
+    FreeSpaceInBytes: 5590425600
+    FreeSpaceInObjects: 4294967295
+    StorageDescription: Internal shared storage
+    VolumeIdentifier: SD1234-5678
+
+USB Device ID 0x18d1:0x4ee1 (1,7)
+Device flags: 0x00000000
+Manufacturer: Google Inc
+  Model: Pixel 7
+  Serial number: 1A2B3C4D5E6F
+  Device version: 1.0
+  Friendly name: My Phone
+  Synchronization partner: (NULL)
+  Battery level 85 of 100 (85%)
+Storage Devices:
+  StorageID: 0x00020001
+    StorageType: 0x0003 fixed RAM storage
+    FilesystemType: 0x0002 generic hierarchical
+    AccessCapability: 0x0000 read/write
+    MaxCapacity: 134217728000
+    FreeSpaceInBytes: 67108864000
+    FreeSpaceInObjects: 4294967295
+    StorageDescription: Internal storage
+    VolumeIdentifier: PIXEL-7890
