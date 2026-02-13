@@ -2568,6 +2568,76 @@
          (children (mtp-tramp-children tree path-index "/EmptyDir")))
     (should-not children)))
 
+(ert-deftest mtp-test-device-info-shows-fields ()
+  (let ((mock-device (list :name "TestDevice" :model "Test Model"
+                           :manufacturer "TestCo" :serial "ABC123"
+                           :bus 1 :devnum 5
+                           :storage-total 32000000000
+                           :storage-free 16000000000)))
+    (cl-letf (((symbol-function 'mtp--select-device)
+               (lambda () mock-device))
+              ((symbol-function 'mtp-device-register)
+               (lambda (_dev) "TestDevice")))
+      (mtp-device-info)
+      (let ((buf (get-buffer "*MTP Device Info*")))
+        (unwind-protect
+            (with-current-buffer buf
+              (let ((content (buffer-string)))
+                (should (string-match-p "Test Model" content))
+                (should (string-match-p "TestCo" content))
+                (should (string-match-p "ABC123" content))
+                (should (string-match-p "1,5" content))))
+          (kill-buffer buf))))))
+
+(ert-deftest mtp-test-device-info-no-devices ()
+  (cl-letf (((symbol-function 'mtp--select-device)
+             (lambda () (user-error "No MTP devices connected"))))
+    (should-error (mtp-device-info) :type 'user-error)))
+
+(ert-deftest mtp-test-refresh-cache-calls-refresh ()
+  (let ((refresh-called nil)
+        (refresh-vec-host nil))
+    (cl-letf (((symbol-function 'mtp--select-device)
+               (lambda ()
+                 (list :name "TestDevice" :serial "ABC123" :model "Test")))
+              ((symbol-function 'mtp-device-register)
+               (lambda (_dev) "TestDevice"))
+              ((symbol-function 'mtp-tramp-maybe-open-connection)
+               (lambda (_vec) nil))
+              ((symbol-function 'mtp-tramp--refresh-cache)
+               (lambda (vec)
+                 (setq refresh-called t
+                       refresh-vec-host (tramp-file-name-host vec))))
+              ((symbol-function 'message)
+               (lambda (_fmt &rest _args) nil)))
+      (mtp-refresh-cache)
+      (should refresh-called)
+      (should (equal "TestDevice" refresh-vec-host)))))
+
+(ert-deftest mtp-test-copy-to-device-calls-copy-file ()
+  (let ((copy-source nil)
+        (copy-dest nil))
+    (cl-letf (((symbol-function 'copy-file)
+               (lambda (src dest &rest _args)
+                 (setq copy-source src copy-dest dest))))
+      (mtp-copy-to-device "/tmp/local.txt" "MyDevice" "/Document/local.txt")
+      (should (equal "/tmp/local.txt" copy-source))
+      (should (equal "/mtp:MyDevice:/Document/local.txt" copy-dest)))))
+
+(ert-deftest mtp-test-copy-from-device-calls-copy-file ()
+  (let ((copy-source nil)
+        (copy-dest nil))
+    (cl-letf (((symbol-function 'copy-file)
+               (lambda (src dest &rest _args)
+                 (setq copy-source src copy-dest dest))))
+      (mtp-copy-from-device "MyDevice" "/Document/file.pdf" "/tmp/file.pdf")
+      (should (equal "/mtp:MyDevice:/Document/file.pdf" copy-source))
+      (should (equal "/tmp/file.pdf" copy-dest)))))
+
+(ert-deftest mtp-test-menu-is-defined ()
+  (require 'mtp)
+  (should (fboundp 'mtp-menu)))
+
 (provide 'mtp-test)
 
 ;;; mtp-test.el ends here

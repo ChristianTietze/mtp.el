@@ -41,6 +41,7 @@
 (require 'mtp-tramp)
 (require 'mtp-backend)
 (require 'tramp)
+(require 'transient)
 (require 'cl-lib)
 
 (defgroup mtp nil
@@ -373,6 +374,84 @@ Already disconnected devices are handled as a no-op."
             (tramp-flush-directory-properties vec "/")
             (when (buffer-live-p buf)
               (kill-buffer buf))))))))
+
+;;;###autoload
+(defun mtp-device-info ()
+  "Display information about a connected MTP device.
+Shows name, model, manufacturer, serial, storage, and bus location
+in a `*MTP Device Info*' help buffer."
+  (interactive)
+  (let* ((dev (mtp--select-device))
+         (name (mtp-device-register dev))
+         (model (or (plist-get dev :model) ""))
+         (manufacturer (or (plist-get dev :manufacturer) ""))
+         (serial (or (plist-get dev :serial) ""))
+         (bus (or (plist-get dev :bus) 0))
+         (devnum (or (plist-get dev :devnum) 0))
+         (storage-free (plist-get dev :storage-free))
+         (storage-total (plist-get dev :storage-total)))
+    (with-help-window "*MTP Device Info*"
+      (with-current-buffer "*MTP Device Info*"
+        (insert (format "Name:         %s\n" name))
+        (insert (format "Model:        %s\n" model))
+        (insert (format "Manufacturer: %s\n" manufacturer))
+        (insert (format "Serial:       %s\n" serial))
+        (insert (format "Storage:      %s\n"
+                        (mtp--format-storage storage-free storage-total)))
+        (insert (format "Bus:          %d,%d\n" bus devnum))))))
+
+;;;###autoload
+(defun mtp-refresh-cache ()
+  "Refresh the file cache for a connected MTP device.
+Re-lists all files and rebuilds the object tree and path index."
+  (interactive)
+  (let* ((dev (mtp--select-device))
+         (name (mtp-device-register dev))
+         (vec (tramp-dissect-file-name (format "/mtp:%s:/" name))))
+    (mtp-tramp-maybe-open-connection vec)
+    (mtp-tramp--refresh-cache vec)
+    (message "MTP cache refreshed for %s" name)))
+
+;;;###autoload
+(defun mtp-copy-to-device (source device destination)
+  "Copy local file SOURCE to DEVICE at DESTINATION path.
+When called interactively, prompts for SOURCE, DEVICE, and DESTINATION."
+  (interactive
+   (let* ((src (read-file-name "Local file to copy: " nil nil t))
+          (dev (mtp--select-device))
+          (name (mtp-device-register dev))
+          (dest (read-file-name "Destination on device: "
+                                (format "/mtp:%s:/" name))))
+     (list src name dest)))
+  (copy-file source (format "/mtp:%s:%s" device destination) t))
+
+;;;###autoload
+(defun mtp-copy-from-device (device source destination)
+  "Copy file SOURCE from DEVICE to local DESTINATION path.
+When called interactively, prompts for DEVICE, SOURCE, and DESTINATION."
+  (interactive
+   (let* ((dev (mtp--select-device))
+          (name (mtp-device-register dev))
+          (src (read-file-name "File on device: "
+                               (format "/mtp:%s:/" name)))
+          (dest (read-file-name "Local destination: ")))
+     (list name src dest)))
+  (copy-file (format "/mtp:%s:%s" device source) destination t))
+
+;;;###autoload (autoload 'mtp-menu "mtp" nil t)
+(transient-define-prefix mtp-menu ()
+  "MTP device management menu."
+  ["Navigation"
+   ("b" "Browse device" mtp-browse)
+   ("j" "Jump to bookmark" mtp-jump)
+   ("l" "List devices" mtp-list-devices)]
+  ["File Operations"
+   ("c" "Copy to device" mtp-copy-to-device)
+   ("f" "Copy from device" mtp-copy-from-device)]
+  ["Device"
+   ("d" "Disconnect" mtp-disconnect)
+   ("i" "Device info" mtp-device-info)
+   ("r" "Refresh cache" mtp-refresh-cache)])
 
 (provide 'mtp)
 
