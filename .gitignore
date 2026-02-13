@@ -1,2 +1,4 @@
 *.elc
 /dev/elpa/
+tools/mtp-send
+make_output.log
