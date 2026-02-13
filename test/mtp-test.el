@@ -2680,6 +2680,55 @@
     (should (equal #x00010001 (plist-get (gethash 31 tree) :storage-id)))
     (should (equal #x00010001 (plist-get (gethash 32 tree) :storage-id)))))
 
+(ert-deftest mtp-test-build-object-tree-dir-overwritten-by-file-preserves-dir ()
+  (let* ((objects
+          (list (list :id 123 :name "Document" :parent-id 0 :storage-id 0 :type 'dir)
+                (list :id 123 :name "Document" :parent-id 0 :storage-id #x00010001 :type 'file)))
+         (tree (mtp-tramp-build-object-tree objects))
+         (obj (gethash 123 tree)))
+    (should (= 1 (hash-table-count tree)))
+    (should (equal 'dir (plist-get obj :type)))
+    (should (equal #x00010001 (plist-get obj :storage-id)))))
+
+(ert-deftest mtp-test-build-object-tree-dir-overwritten-by-dir-remains-dir ()
+  (let* ((objects
+          (list (list :id 456 :name "Note" :parent-id 0 :storage-id 0 :type 'dir)
+                (list :id 456 :name "Note" :parent-id 0 :storage-id #x00010001 :type 'dir)))
+         (tree (mtp-tramp-build-object-tree objects))
+         (obj (gethash 456 tree)))
+    (should (= 1 (hash-table-count tree)))
+    (should (equal 'dir (plist-get obj :type)))
+    (should (equal #x00010001 (plist-get obj :storage-id)))))
+
+(ert-deftest mtp-test-build-object-tree-file-overwritten-by-dir-becomes-dir ()
+  (let* ((objects
+          (list (list :id 789 :name "EXPORT" :parent-id 0 :storage-id #x00010001 :type 'file)
+                (list :id 789 :name "EXPORT" :parent-id 0 :storage-id 0 :type 'dir)))
+         (tree (mtp-tramp-build-object-tree objects))
+         (obj (gethash 789 tree)))
+    (should (= 1 (hash-table-count tree)))
+    (should (equal 'dir (plist-get obj :type)))
+    (should (equal 0 (plist-get obj :storage-id)))))
+
+(ert-deftest mtp-test-build-object-tree-file-overwritten-by-file-remains-file ()
+  (let* ((objects
+          (list (list :id 101 :name "test.pdf" :parent-id 1 :storage-id 0 :type 'file)
+                (list :id 101 :name "test.pdf" :parent-id 1 :storage-id #x00010001 :type 'file)))
+         (tree (mtp-tramp-build-object-tree objects))
+         (obj (gethash 101 tree)))
+    (should (= 1 (hash-table-count tree)))
+    (should (equal 'file (plist-get obj :type)))
+    (should (equal #x00010001 (plist-get obj :storage-id)))))
+
+(ert-deftest mtp-test-build-object-tree-no-duplicates-unaffected ()
+  (let* ((objects
+          (list (list :id 1 :name "Document" :parent-id 0 :storage-id #x00010001 :type 'dir)
+                (list :id 2 :name "file.pdf" :parent-id 1 :storage-id #x00010001 :type 'file)))
+         (tree (mtp-tramp-build-object-tree objects)))
+    (should (= 2 (hash-table-count tree)))
+    (should (equal 'dir (plist-get (gethash 1 tree) :type)))
+    (should (equal 'file (plist-get (gethash 2 tree) :type)))))
+
 (provide 'mtp-test)
 
 ;;; mtp-test.el ends here

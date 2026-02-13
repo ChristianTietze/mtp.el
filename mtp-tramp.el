@@ -69,10 +69,17 @@
 (defun mtp-tramp-build-object-tree (objects)
   "Build object-tree hash-table from flat OBJECTS list.
 Each object plist is indexed by its :id.  Returns a hash-table
-mapping object-id (integer) to object plist."
+mapping object-id (integer) to object plist.
+
+When duplicate IDs are encountered, preserves :type \\='dir if the
+existing entry is a directory, preventing mtp-folders directory
+entries from being incorrectly overwritten as files."
   (let ((tree (make-hash-table :test 'eql)))
     (dolist (obj objects)
       (when-let ((id (plist-get obj :id)))
+        (let ((existing (gethash id tree)))
+          (when (and existing (eq (plist-get existing :type) 'dir))
+            (setq obj (plist-put (copy-sequence obj) :type 'dir))))
         (puthash id obj tree)))
     tree))
 
