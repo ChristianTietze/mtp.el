@@ -65,9 +65,9 @@
 (ert-deftest mtp-test-parse-detect-single-device ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-detect-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((devices (mtp-backend-detect "mtp-detect")))
@@ -86,9 +86,9 @@
 (ert-deftest mtp-test-parse-detect-no-devices ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-detect-none.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((devices (mtp-backend-detect "mtp-detect")))
@@ -97,9 +97,9 @@
 (ert-deftest mtp-test-parse-detect-multiple-devices ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-detect-multi.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((devices (mtp-backend-detect "mtp-detect")))
@@ -128,9 +128,9 @@
 (ert-deftest mtp-test-parse-detect-malformed ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-detect-malformed.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((devices (mtp-backend-detect "mtp-detect")))
@@ -150,9 +150,9 @@
 (ert-deftest mtp-test-parse-detect-name-derivation ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-detect-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let* ((devices (mtp-backend-detect "mtp-detect"))
@@ -166,9 +166,9 @@
 (ert-deftest mtp-test-parse-files-single-device ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -201,9 +201,9 @@
 (ert-deftest mtp-test-parse-files-empty-device ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-empty.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -212,9 +212,9 @@
 (ert-deftest mtp-test-parse-files-directory-entries ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -228,9 +228,9 @@
 (ert-deftest mtp-test-parse-files-spaces-in-name ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -242,9 +242,9 @@
 (ert-deftest mtp-test-parse-files-zero-byte ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -254,9 +254,9 @@
 (ert-deftest mtp-test-parse-files-mtime-absent ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -266,9 +266,9 @@
 (ert-deftest mtp-test-parse-files-storage-id-hex ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -285,9 +285,9 @@
 (ert-deftest mtp-test-parse-files-malformed-skipped ()
   (let ((fixture-output (mtp-test-read-fixture "mtp-files-malformed.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((objects (mtp-backend-list-files "mtp-files")))
@@ -656,9 +656,9 @@
 (ert-deftest mtp-test-devices-with-connected-device ()
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-detect)))
                  0)))
       (let ((devices (mtp-devices)))
@@ -678,9 +678,9 @@
 (ert-deftest mtp-test-device-connected-p-by-serial ()
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-detect)))
                  0)))
       (should (mtp-device-connected-p "SNA5X0000000000"))
@@ -689,9 +689,9 @@
 (ert-deftest mtp-test-device-connected-p-by-name ()
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-detect)))
                  0)))
       (should (mtp-device-connected-p "Supernote_A5_X"))
@@ -700,9 +700,9 @@
 (ert-deftest mtp-test-device-connected-p-any-device ()
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-detect)))
                  0)))
       (should (mtp-device-connected-p)))))
@@ -720,9 +720,9 @@
         (mtp-known-devices nil)
         (call-count 0))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert (cond
                               ((string-match-p "mtp-detect" program) fixture-detect)
                               ((string-match-p "mtp-files" program) fixture-files)
@@ -752,9 +752,9 @@
 (ert-deftest mtp-test-maybe-open-connection-no-devices ()
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-none.txt")))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-detect)))
                  0))
               ((symbol-function 'tramp-connectable-p)
@@ -769,9 +769,9 @@
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-multi.txt"))
         (mtp-known-devices nil))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-detect)))
                  0))
               ((symbol-function 'tramp-connectable-p)
@@ -792,9 +792,9 @@
         (fixture-files (mtp-test-read-fixture "mtp-files-minimal.txt"))
         (mtp-known-devices '(("SNA5X0000000000" :name "MySupernote" :bookmarks nil))))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert (cond
                               ((string-match-p "mtp-detect" program) fixture-detect)
                               ((string-match-p "mtp-files" program) fixture-files)
@@ -823,9 +823,9 @@
   (let ((fixture-detect (mtp-test-read-fixture "mtp-detect-supernote.txt"))
         (mtp-known-devices nil))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-detect)))
                  0))
               ((symbol-function 'tramp-connectable-p)
@@ -2120,9 +2120,9 @@
         (mtp-known-devices '(("SNA5X0000000000" :name "MySupernote" :bookmarks nil)))
         (mtp-detect-program "mtp-detect"))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((result (mtp-tramp-parse-device-names nil)))
@@ -2133,9 +2133,9 @@
         (mtp-known-devices nil)
         (mtp-detect-program "mtp-detect"))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((result (mtp-tramp-parse-device-names nil)))
@@ -2146,9 +2146,9 @@
         (mtp-known-devices '(("SNA5X0000000000" :name "MySupernote" :bookmarks nil)))
         (mtp-detect-program "mtp-detect"))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((result (mtp-tramp-parse-device-names nil)))
@@ -2161,9 +2161,9 @@
         (mtp-known-devices nil)
         (mtp-detect-program "mtp-detect"))
     (cl-letf (((symbol-function 'call-process)
-               (lambda (_program &optional _infile buffer _display &rest _args)
-                 (when buffer
-                   (with-current-buffer buffer
+               (lambda (_program &optional _infile destination _display &rest _args)
+                 (when destination
+                   (with-current-buffer (mtp-test-get-stdout-buffer destination)
                      (insert fixture-output)))
                  0)))
       (let ((result (mtp-tramp-parse-device-names nil)))
@@ -2181,9 +2181,9 @@
 (ert-deftest mtp-test-file-name-all-completions-root ()
   (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
          (objects (cl-letf (((symbol-function 'call-process)
-                             (lambda (_program &optional _infile buffer _display &rest _args)
-                               (when buffer
-                                 (with-current-buffer buffer
+                             (lambda (_program &optional _infile destination _display &rest _args)
+                               (when destination
+                                 (with-current-buffer (mtp-test-get-stdout-buffer destination)
                                    (insert fixture-output)))
                                0)))
                     (mtp-backend-list-files "mtp-files")))
@@ -2205,9 +2205,9 @@
 (ert-deftest mtp-test-file-name-all-completions-subdirectory ()
   (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
          (objects (cl-letf (((symbol-function 'call-process)
-                             (lambda (_program &optional _infile buffer _display &rest _args)
-                               (when buffer
-                                 (with-current-buffer buffer
+                             (lambda (_program &optional _infile destination _display &rest _args)
+                               (when destination
+                                 (with-current-buffer (mtp-test-get-stdout-buffer destination)
                                    (insert fixture-output)))
                                0)))
                     (mtp-backend-list-files "mtp-files")))
@@ -2228,9 +2228,9 @@
 (ert-deftest mtp-test-file-name-all-completions-prefix-filtering ()
   (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
          (objects (cl-letf (((symbol-function 'call-process)
-                             (lambda (_program &optional _infile buffer _display &rest _args)
-                               (when buffer
-                                 (with-current-buffer buffer
+                             (lambda (_program &optional _infile destination _display &rest _args)
+                               (when destination
+                                 (with-current-buffer (mtp-test-get-stdout-buffer destination)
                                    (insert fixture-output)))
                                0)))
                     (mtp-backend-list-files "mtp-files")))
@@ -2251,9 +2251,9 @@
 (ert-deftest mtp-test-file-name-all-completions-empty-directory ()
   (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
          (objects (cl-letf (((symbol-function 'call-process)
-                             (lambda (_program &optional _infile buffer _display &rest _args)
-                               (when buffer
-                                 (with-current-buffer buffer
+                             (lambda (_program &optional _infile destination _display &rest _args)
+                               (when destination
+                                 (with-current-buffer (mtp-test-get-stdout-buffer destination)
                                    (insert fixture-output)))
                                0)))
                     (mtp-backend-list-files "mtp-files")))
@@ -2273,9 +2273,9 @@
 (ert-deftest mtp-test-file-name-all-completions-nonexistent-directory ()
   (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
          (objects (cl-letf (((symbol-function 'call-process)
-                             (lambda (_program &optional _infile buffer _display &rest _args)
-                               (when buffer
-                                 (with-current-buffer buffer
+                             (lambda (_program &optional _infile destination _display &rest _args)
+                               (when destination
+                                 (with-current-buffer (mtp-test-get-stdout-buffer destination)
                                    (insert fixture-output)))
                                0)))
                     (mtp-backend-list-files "mtp-files")))
@@ -2291,6 +2291,134 @@
                   (t nil)))))
       (let ((result (mtp-tramp-handle-file-name-all-completions "" "/mtp::/NonexistentDir/")))
         (should (null result))))))
+
+(ert-deftest mtp-test-backend-detect-device-disconnected ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (let ((stderr-file (mtp-test-get-stderr-file destination)))
+                   (when stderr-file
+                     (with-temp-file stderr-file
+                       (insert "No raw devices found.\n")))))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-detect "mtp-detect")
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device disconnected" (cadr err)))))))
+
+(ert-deftest mtp-test-backend-detect-session-lock ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (let ((stderr-file (mtp-test-get-stderr-file destination)))
+                   (when stderr-file
+                     (with-temp-file stderr-file
+                       (insert "LIBMTP PANIC: could not claim interface\n")))))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-detect "mtp-detect")
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device is in use by another application" (cadr err)))))))
+
+(ert-deftest mtp-test-backend-list-files-device-disconnected ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (let ((stderr-file (mtp-test-get-stderr-file destination)))
+                   (when stderr-file
+                     (with-temp-file stderr-file
+                       (insert "Unable to open raw device\n")))))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-list-files "mtp-files")
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device disconnected" (cadr err)))))))
+
+(ert-deftest mtp-test-backend-list-files-session-lock ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (let ((stderr-file (mtp-test-get-stderr-file destination)))
+                   (when stderr-file
+                     (with-temp-file stderr-file
+                       (insert "Device is busy\n")))))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-list-files "mtp-files")
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device is in use by another application" (cadr err)))))))
+
+(ert-deftest mtp-test-backend-get-file-device-disconnected ()
+  (let ((local-path (make-temp-file "mtp-test-download")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'call-process)
+                   (lambda (_program &optional _infile destination _display &rest _args)
+                     (when destination
+                       (with-temp-file (cadr destination)
+                         (insert "PTP_ERROR_IO\n")))
+                     1)))
+          (condition-case err
+              (progn
+                (mtp-backend-get-file "mtp-getfile" 100 local-path)
+                (should nil))
+            (file-error
+             (should (string-match-p "MTP device disconnected" (cadr err))))))
+      (when (file-exists-p local-path)
+        (delete-file local-path)))))
+
+(ert-deftest mtp-test-backend-send-file-session-lock ()
+  (let ((local-path (make-temp-file "mtp-test-upload")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'call-process)
+                   (lambda (_program &optional _infile destination _display &rest _args)
+                     (when destination
+                       (with-temp-file (cadr destination)
+                         (insert "LIBMTP PANIC: Device is busy\n")))
+                     1)))
+          (condition-case err
+              (progn
+                (mtp-backend-send-file "mtp-sendfile" local-path 0 #x00010001)
+                (should nil))
+            (file-error
+             (should (string-match-p "MTP device is in use by another application" (cadr err))))))
+      (when (file-exists-p local-path)
+        (delete-file local-path)))))
+
+(ert-deftest mtp-test-backend-delete-file-device-disconnected ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (with-temp-file (cadr destination)
+                   (insert "no MTP device found\n")))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-delete-file "mtp-delfile" 100)
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device disconnected" (cadr err)))))))
+
+(ert-deftest mtp-test-backend-make-directory-session-lock ()
+  (cl-letf (((symbol-function 'call-process)
+             (lambda (_program &optional _infile destination _display &rest _args)
+               (when destination
+                 (with-temp-file (cadr destination)
+                   (insert "could not claim interface\n")))
+               1)))
+    (condition-case err
+        (progn
+          (mtp-backend-make-directory "mtp-newfolder" "NewDir" 0 #x00010001)
+          (should nil))
+      (file-error
+       (should (string-match-p "MTP device is in use by another application" (cadr err)))))))
 
 (provide 'mtp-test)
 

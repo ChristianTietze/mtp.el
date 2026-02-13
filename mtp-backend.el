@@ -23,6 +23,35 @@
 
 (require 'cl-lib)
 
+(defun mtp-backend--check-error (exit-code stderr-string program)
+  "Check EXIT-CODE and STDERR-STRING for errors and signal appropriately.
+PROGRAM is the program name for error messages.
+Signals file-error with specific messages for:
+- Device disconnection (when stderr contains disconnection indicators)
+- Session lock (when stderr indicates device is busy)
+- Generic errors (for other non-zero exits)"
+  (when (not (zerop exit-code))
+    (let ((stderr-trim (string-trim stderr-string)))
+      (cond
+       ((string-match-p (rx (or "No raw devices found"
+                                "Unable to open raw device"
+                                "PTP_ERROR_IO"
+                                "LIBMTP_Open_Raw_Device_Uncached"
+                                "no MTP device found"))
+                        stderr-trim)
+        (signal 'file-error
+                (list (format "MTP device disconnected: %s" stderr-trim))))
+       ((string-match-p (rx (or "LIBMTP PANIC"
+                                "Device is busy"
+                                "could not claim"))
+                        stderr-trim)
+        (signal 'file-error
+                (list "MTP device is in use by another application. Close OpenMTP or Android File Transfer and try again.")))
+       (t
+        (signal 'file-error
+                (list (format "%s exited with code %d: %s"
+                              program exit-code stderr-trim))))))))
+
 (defun mtp-backend-check-dependencies (program)
   "Check that PROGRAM is available on PATH.
 Signal an error if not found, otherwise return nil."
@@ -110,15 +139,23 @@ Each plist contains :name, :model, :manufacturer, :serial, :bus, :devnum,
 :storage-id, :storage-total, and :storage-free.
 Returns nil if no devices are connected.
 Signals file-error if the program exits with non-zero status."
-  (with-temp-buffer
-    (let ((exit-code (call-process program nil (current-buffer) nil)))
-      (unless (zerop exit-code)
-        (signal 'file-error
-                (list (format "%s exited with code %d" program exit-code))))
-      (let* ((output (buffer-string))
-             (blocks (mtp--split-detect-blocks output))
-             (devices (delq nil (mapcar #'mtp--parse-detect-device blocks))))
-        devices))))
+  (let ((stderr-file (make-temp-file "mtp-detect-stderr")))
+    (unwind-protect
+        (with-temp-buffer
+          (let ((exit-code (call-process program nil
+                                         (list (current-buffer) stderr-file)
+                                         nil)))
+            (let ((stderr-contents
+                   (with-temp-buffer
+                     (insert-file-contents stderr-file)
+                     (buffer-string))))
+              (mtp-backend--check-error exit-code stderr-contents program))
+            (let* ((output (buffer-string))
+                   (blocks (mtp--split-detect-blocks output))
+                   (devices (delq nil (mapcar #'mtp--parse-detect-device blocks))))
+              devices)))
+      (when (file-exists-p stderr-file)
+        (delete-file stderr-file)))))
 
 (defun mtp--split-files-blocks (output)
   "Split mtp-files OUTPUT into individual object block strings.
@@ -193,15 +230,23 @@ Each plist contains :id, :name, :size, :type, :parent-id,
 :storage-id, and :mtime.
 Returns nil if no files are present on device.
 Signals file-error if the program exits with non-zero status."
-  (with-temp-buffer
-    (let ((exit-code (call-process program nil (current-buffer) nil)))
-      (unless (zerop exit-code)
-        (signal 'file-error
-                (list (format "%s exited with code %d" program exit-code))))
-      (let* ((output (buffer-string))
-             (blocks (mtp--split-files-blocks output))
-             (objects (delq nil (mapcar #'mtp--parse-files-object blocks))))
-        objects))))
+  (let ((stderr-file (make-temp-file "mtp-files-stderr")))
+    (unwind-protect
+        (with-temp-buffer
+          (let ((exit-code (call-process program nil
+                                         (list (current-buffer) stderr-file)
+                                         nil)))
+            (let ((stderr-contents
+                   (with-temp-buffer
+                     (insert-file-contents stderr-file)
+                     (buffer-string))))
+              (mtp-backend--check-error exit-code stderr-contents program))
+            (let* ((output (buffer-string))
+                   (blocks (mtp--split-files-blocks output))
+                   (objects (delq nil (mapcar #'mtp--parse-files-object blocks))))
+              objects)))
+      (when (file-exists-p stderr-file)
+        (delete-file stderr-file)))))
 
 (defun mtp-backend-get-file (program object-id local-path)
   "Download file with OBJECT-ID to LOCAL-PATH using PROGRAM.
@@ -217,16 +262,12 @@ Signals file-error with stderr contents if program exits non-zero."
                                        nil
                                        (number-to-string object-id)
                                        local-path)))
-          (if (zerop exit-code)
-              local-path
-            (let ((stderr-contents
-                   (with-temp-buffer
-                     (insert-file-contents stderr-file)
-                     (buffer-string))))
-              (signal 'file-error
-                      (list (format "%s exited with code %d: %s"
-                                    program exit-code
-                                    (string-trim stderr-contents)))))))
+          (let ((stderr-contents
+                 (with-temp-buffer
+                   (insert-file-contents stderr-file)
+                   (buffer-string))))
+            (mtp-backend--check-error exit-code stderr-contents program))
+          local-path)
       (when (file-exists-p stderr-file)
         (delete-file stderr-file)))))
 
@@ -246,16 +287,12 @@ Signals file-error with stderr contents if program exits non-zero."
                                        local-path
                                        (number-to-string parent-id)
                                        (number-to-string storage-id))))
-          (if (zerop exit-code)
-              t
-            (let ((stderr-contents
-                   (with-temp-buffer
-                     (insert-file-contents stderr-file)
-                     (buffer-string))))
-              (signal 'file-error
-                      (list (format "%s exited with code %d: %s"
-                                    program exit-code
-                                    (string-trim stderr-contents)))))))
+          (let ((stderr-contents
+                 (with-temp-buffer
+                   (insert-file-contents stderr-file)
+                   (buffer-string))))
+            (mtp-backend--check-error exit-code stderr-contents program))
+          t)
       (when (file-exists-p stderr-file)
         (delete-file stderr-file)))))
 
@@ -271,16 +308,12 @@ Signals file-error with stderr contents if program exits non-zero."
                                        (list nil stderr-file)
                                        nil
                                        (number-to-string object-id))))
-          (if (zerop exit-code)
-              t
-            (let ((stderr-contents
-                   (with-temp-buffer
-                     (insert-file-contents stderr-file)
-                     (buffer-string))))
-              (signal 'file-error
-                      (list (format "%s exited with code %d: %s"
-                                    program exit-code
-                                    (string-trim stderr-contents)))))))
+          (let ((stderr-contents
+                 (with-temp-buffer
+                   (insert-file-contents stderr-file)
+                   (buffer-string))))
+            (mtp-backend--check-error exit-code stderr-contents program))
+          t)
       (when (file-exists-p stderr-file)
         (delete-file stderr-file)))))
 
@@ -300,16 +333,12 @@ Signals file-error with stderr contents if program exits non-zero."
                                        name
                                        (number-to-string parent-id)
                                        (number-to-string storage-id))))
-          (if (zerop exit-code)
-              t
-            (let ((stderr-contents
-                   (with-temp-buffer
-                     (insert-file-contents stderr-file)
-                     (buffer-string))))
-              (signal 'file-error
-                      (list (format "%s exited with code %d: %s"
-                                    program exit-code
-                                    (string-trim stderr-contents)))))))
+          (let ((stderr-contents
+                 (with-temp-buffer
+                   (insert-file-contents stderr-file)
+                   (buffer-string))))
+            (mtp-backend--check-error exit-code stderr-contents program))
+          t)
       (when (file-exists-p stderr-file)
         (delete-file stderr-file)))))
 

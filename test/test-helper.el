@@ -15,6 +15,19 @@ Returns mock paths for mtp-* programs, delegates to original for others."
   (file-name-directory (or load-file-name (buffer-file-name)))
   "Directory containing the test files.")
 
+(defun mtp-test-get-stdout-buffer (destination)
+  "Extract stdout buffer from DESTINATION parameter.
+DESTINATION can be a buffer or a list (BUFFER STDERR-FILE)."
+  (if (listp destination)
+      (car destination)
+    destination))
+
+(defun mtp-test-get-stderr-file (destination)
+  "Extract stderr file from DESTINATION parameter.
+DESTINATION can be a buffer or a list (BUFFER STDERR-FILE)."
+  (when (listp destination)
+    (cadr destination)))
+
 (provide 'test-helper)
 
 ;;; test-helper.el ends here
