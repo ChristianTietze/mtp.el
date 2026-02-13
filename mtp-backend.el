@@ -71,26 +71,19 @@ Signal an error if not found, otherwise return nil."
   "Split mtp-detect OUTPUT into individual device block strings.
 Returns a list of strings, one per device section."
   (let ((blocks '())
-        (current-block nil)
-        (in-device nil))
+        (positions '()))
     (with-temp-buffer
       (insert output)
       (goto-char (point-min))
-      (while (not (eobp))
-        (let ((line (buffer-substring-no-properties
-                     (line-beginning-position) (line-end-position))))
-          (cond
-           ((string-match (rx bol "USB Device ID " (+ (any "0-9a-fA-Fx:"))) line)
-            (when current-block
-              (push (string-join (reverse current-block) "\n") blocks))
-            (setq current-block (list line)
-                  in-device t))
-           (in-device
-            (push line current-block))))
-        (forward-line 1))
-      (when current-block
-        (push (string-join (reverse current-block) "\n") blocks)))
-    (reverse blocks)))
+      (while (re-search-forward (rx bol "USB low-level info" (* not-newline) eol) nil t)
+        (push (match-beginning 0) positions))
+      (setq positions (nreverse positions))
+      (let ((pairs (cl-loop for pos in positions
+                            for next in (append (cdr positions) (list (point-max)))
+                            collect (cons pos next))))
+        (dolist (pair pairs)
+          (push (buffer-substring-no-properties (car pair) (cdr pair)) blocks))))
+    (nreverse blocks)))
 
 (defun mtp--parse-detect-device (block)
   "Parse a single device BLOCK string into a device plist.
@@ -106,23 +99,22 @@ Returns nil if required fields are missing."
     (with-temp-buffer
       (insert block)
       (goto-char (point-min))
-      (when (re-search-forward (rx bol "USB Device ID "
-                                    (+ (any "0-9a-fA-Fx:"))
-                                    " (" (group (+ digit)) "," (group (+ digit)) ")")
-                                nil t)
-        (setq bus (string-to-number (match-string 1))
-              devnum (string-to-number (match-string 2))))
+      (when (re-search-forward (rx bol (+ space) "Bus location: " (group (+ digit))) nil t)
+        (setq bus (string-to-number (match-string 1))))
       (goto-char (point-min))
-      (when (re-search-forward (rx bol "Manufacturer: " (group (+ not-newline))) nil t)
-        (setq manufacturer (match-string 1)))
+      (when (re-search-forward (rx bol (+ space) "Device number: " (group (+ digit))) nil t)
+        (setq devnum (string-to-number (match-string 1))))
+      (goto-char (point-min))
+      (when (re-search-forward (rx bol (+ space) "Manufacturer: " (group (+ not-newline))) nil t)
+        (setq manufacturer (string-trim (match-string 1))))
       (goto-char (point-min))
       (when (re-search-forward (rx bol (+ space) "Model: " (group (+ not-newline))) nil t)
-        (setq model (match-string 1)))
+        (setq model (string-trim (match-string 1))))
       (goto-char (point-min))
       (when (re-search-forward (rx bol (+ space) "Serial number: " (group (+ not-newline))) nil t)
-        (setq serial (match-string 1)))
+        (setq serial (string-trim (match-string 1))))
       (goto-char (point-min))
-      (when (re-search-forward (rx bol (* space) "StorageID: 0x" (group (+ xdigit))) nil t)
+      (when (re-search-forward (rx bol (+ space) "StorageID: 0x" (group (+ xdigit))) nil t)
         (setq storage-id (string-to-number (match-string 1) 16)))
       (goto-char (point-min))
       (when (re-search-forward (rx bol (+ space) "MaxCapacity: " (group (+ digit))) nil t)

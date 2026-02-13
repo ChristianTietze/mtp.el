@@ -1,34 +1,63 @@
-libmtp version: 1.1.21
+libmtp version: 1.1.22
 
 Listing raw device(s)
-Device 0 (VID=2a72 and PID=0003) is a Ratta Supernote A5 X.
+Device 0 (VID=2207 and PID=0007) is a Various Anbernic RG353P (MTP).
    Found 1 device(s):
-   Ratta: Supernote A5 X (2a72:0003) @ bus 20, dev 4
+   Various: Anbernic RG353P (MTP) (2207:0007) @ bus 32, dev 9
 Attempting to connect device(s)
-USB low-level info (bcdUSB): 512
+Android device detected, assigning default bug flags
+USB low-level info:
+   Interface has a kernel driver attached.
+   bcdUSB: 512
    bDeviceClass: 0
    bDeviceSubClass: 0
-   Device version (bcdDevice): 13600
-   Device description: (NULL)
-   Remote object order: Don't care / no order
-PTP: Opening session
-Detect: Successfully connected 1 MTP device(s)
-USB Device ID 0x0a72:0x0003 (20,4)
-Device flags: 0x00000000
-Manufacturer: Ratta
-  Model: Supernote A5 X
-  Serial number: SNA5X0000000000
-  Device version: 53.48
-  Friendly name: (NULL)
-  Synchronization partner: (NULL)
-  Battery level 100 of 100 (100%)
+   bDeviceProtocol: 0
+   idVendor: 2207
+   idProduct: 0007
+   IN endpoint maxpacket: 512 bytes
+   OUT endpoint maxpacket: 512 bytes
+   Raw device info:
+      Bus location: 32
+      Device number: 9
+      Device entry info:
+         Vendor: Various
+         Vendor id: 0x2207
+         Product: Anbernic RG353P (MTP)
+         Product id: 0x0007
+         Device flags: 0x18008106
+Configuration 0, interface 0, altsetting 0:
+   Interface description contains the string "MTP"
+   Device recognized as MTP, no further probing.
+Device info:
+   Manufacturer: Supernote
+   Model: Supernote A5 X2 Manta
+   Device version: 1.0
+   Serial number: 61A3BA12C3A9BA9262921A907278B6C5
+   Vendor extension ID: 0x00000006
+   Vendor extension description: microsoft.com: 1.0; android.com: 1.0;
+   Detected object size: 64 bits
+   Extensions:
+        microsoft.com: 1.0
+        android.com: 1.0
+Supported operations:
+   1001: Get device info
+   1002: Open session
+   1003: Close session
 Storage Devices:
-  StorageID: 0x00010001
-    StorageType: 0x0003 fixed RAM storage
-    FilesystemType: 0x0002 generic hierarchical
-    AccessCapability: 0x0000 read/write
-    MaxCapacity: 25769803776
-    FreeSpaceInBytes: 5590425600
-    FreeSpaceInObjects: 4294967295
-    StorageDescription: Internal shared storage
-    VolumeIdentifier: SD1234-5678
+   StorageID: 0x00010001
+      StorageType: 0x0003 fixed RAM storage
+      FilesystemType: 0x0002 generic hierarchical
+      AccessCapability: 0x0000 read/write
+      MaxCapacity: 26096959488
+      FreeSpaceInBytes: 22692884480
+      FreeSpaceInObjects: 1073741824
+      StorageDescription: Internal shared storage
+      VolumeIdentifier:
+Special directories:
+   Default music folder: 0xffffffff
+   Default playlist folder: 0xffffffff
+MTP-specific device properties:
+   Friendly name:
+   Synchronization partner:
+   Battery level 100 of 100 (100%)
+OK.
