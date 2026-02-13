@@ -1,0 +1,38 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  compile:
+    runs-on: codeberg-tiny
+    strategy:
+      matrix:
+        emacs: ["28.2-ci", "29.4-ci", "30.2-ci"]
+    container:
+      image: silex/emacs:${{ matrix.emacs }}
+    steps:
+      - run: >-
+          git clone "${{ github.server_url }}/${{ github.repository }}.git" .
+          && git checkout "${{ github.sha }}"
+      - run: make compile
+
+  lint:
+    runs-on: codeberg-tiny
+    container:
+      image: silex/emacs:30.2-ci
+    steps:
+      - run: >-
+          git clone "${{ github.server_url }}/${{ github.repository }}.git" .
+          && git checkout "${{ github.sha }}"
+      - run: make lint
+
+  test:
+    runs-on: codeberg-tiny
+    strategy:
+      matrix:
+        emacs: ["28.2-ci", "29.4-ci", "30.2-ci"]
+    container:
+      image: silex/emacs:${{ matrix.emacs }}
+    steps:
+      - run: >-
+          git clone "${{ github.server_url }}/${{ github.repository }}.git" .
+          && git checkout "${{ github.sha }}"
+      - run: make test
