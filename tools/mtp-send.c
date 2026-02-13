@@ -20,8 +20,20 @@ int main(int argc, char **argv) {
     }
 
     const char *local_file = argv[1];
-    uint32_t parent_id = (uint32_t)atoi(argv[2]);
-    uint32_t storage_id = (uint32_t)atoi(argv[3]);
+    char *endptr;
+    unsigned long raw_parent = strtoul(argv[2], &endptr, 10);
+    if (*endptr != '\0' || argv[2] == endptr) {
+        fprintf(stderr, "Error: parent-id must be an integer, got: %s\n", argv[2]);
+        return 1;
+    }
+    uint32_t parent_id = (uint32_t)raw_parent;
+
+    unsigned long raw_storage = strtoul(argv[3], &endptr, 10);
+    if (*endptr != '\0' || argv[3] == endptr) {
+        fprintf(stderr, "Error: storage-id must be an integer, got: %s\n", argv[3]);
+        return 1;
+    }
+    uint32_t storage_id = (uint32_t)raw_storage;
 
     off_t file_size = get_file_size(local_file);
     if (file_size < 0) {
@@ -33,8 +45,6 @@ int main(int argc, char **argv) {
     LIBMTP_mtpdevice_t *device = LIBMTP_Get_First_Device();
     if (device == NULL) {
         fprintf(stderr, "Error: No MTP devices found\n");
-        LIBMTP_Dump_Errorstack(device);
-        LIBMTP_Clear_Errorstack(device);
         return 1;
     }
 
@@ -45,10 +55,18 @@ int main(int argc, char **argv) {
         return 1;
     }
     char *filename = basename(filename_copy);
+    if (filename == NULL || filename[0] == '\0') {
+        fprintf(stderr, "Error: Invalid filename from path '%s'\n", local_file);
+        free(filename_copy);
+        LIBMTP_Release_Device(device);
+        return 1;
+    }
 
     LIBMTP_file_t *file_metadata = LIBMTP_new_file_t();
     if (file_metadata == NULL) {
         fprintf(stderr, "Error: Failed to create file metadata\n");
+        LIBMTP_Dump_Errorstack(device);
+        LIBMTP_Clear_Errorstack(device);
         free(filename_copy);
         LIBMTP_Release_Device(device);
         return 1;
