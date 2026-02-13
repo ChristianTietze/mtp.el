@@ -2026,6 +2026,183 @@
         (should (equal 5590425600 (nth 1 result)))
         (should (equal 5590425600 (nth 2 result)))))))
 
+(ert-deftest mtp-test-parse-device-names-single-registered ()
+  (let ((fixture-output (mtp-test-read-fixture "mtp-detect-supernote.txt"))
+        (mtp-known-devices '(("SNA5X0000000000" :name "MySupernote" :bookmarks nil)))
+        (mtp-detect-program "mtp-detect"))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-output)))
+                 0)))
+      (let ((result (mtp-tramp-parse-device-names nil)))
+        (should (equal '((nil "MySupernote")) result))))))
+
+(ert-deftest mtp-test-parse-device-names-single-unregistered ()
+  (let ((fixture-output (mtp-test-read-fixture "mtp-detect-supernote.txt"))
+        (mtp-known-devices nil)
+        (mtp-detect-program "mtp-detect"))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-output)))
+                 0)))
+      (let ((result (mtp-tramp-parse-device-names nil)))
+        (should (equal '((nil "Supernote_A5_X")) result))))))
+
+(ert-deftest mtp-test-parse-device-names-multiple ()
+  (let ((fixture-output (mtp-test-read-fixture "mtp-detect-multi.txt"))
+        (mtp-known-devices '(("SNA5X0000000000" :name "MySupernote" :bookmarks nil)))
+        (mtp-detect-program "mtp-detect"))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-output)))
+                 0)))
+      (let ((result (mtp-tramp-parse-device-names nil)))
+        (should (= 2 (length result)))
+        (should (member '(nil "MySupernote") result))
+        (should (member '(nil "Pixel_7") result))))))
+
+(ert-deftest mtp-test-parse-device-names-no-devices ()
+  (let ((fixture-output (mtp-test-read-fixture "mtp-detect-none.txt"))
+        (mtp-known-devices nil)
+        (mtp-detect-program "mtp-detect"))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile buffer _display &rest _args)
+                 (when buffer
+                   (with-current-buffer buffer
+                     (insert fixture-output)))
+                 0)))
+      (let ((result (mtp-tramp-parse-device-names nil)))
+        (should (null result))))))
+
+(ert-deftest mtp-test-parse-device-names-error-suppressed ()
+  (let ((mtp-known-devices nil)
+        (mtp-detect-program "mtp-detect"))
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (_program &optional _infile _buffer _display &rest _args)
+                 (error "Backend failure"))))
+      (let ((result (mtp-tramp-parse-device-names nil)))
+        (should (null result))))))
+
+(ert-deftest mtp-test-file-name-all-completions-root ()
+  (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
+         (objects (cl-letf (((symbol-function 'call-process)
+                             (lambda (_program &optional _infile buffer _display &rest _args)
+                               (when buffer
+                                 (with-current-buffer buffer
+                                   (insert fixture-output)))
+                               0)))
+                    (mtp-backend-list-files "mtp-files")))
+         (object-tree (mtp-tramp-build-object-tree objects))
+         (index-and-roots (mtp-tramp-build-path-index object-tree))
+         (path-index (car index-and-roots)))
+    (cl-letf (((symbol-function 'mtp-tramp-maybe-open-connection) (lambda (_v)))
+              ((symbol-function 'mtp-tramp--get-cache)
+               (lambda (_vec prop)
+                 (cond
+                  ((equal prop "mtp-object-tree") object-tree)
+                  ((equal prop "mtp-path-index") path-index)
+                  (t nil)))))
+      (let ((result (mtp-tramp-handle-file-name-all-completions "" "/mtp::/")))
+        (should (member "Document/" result))
+        (should (member "Note/" result))
+        (should (member "EXPORT/" result))))))
+
+(ert-deftest mtp-test-file-name-all-completions-subdirectory ()
+  (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
+         (objects (cl-letf (((symbol-function 'call-process)
+                             (lambda (_program &optional _infile buffer _display &rest _args)
+                               (when buffer
+                                 (with-current-buffer buffer
+                                   (insert fixture-output)))
+                               0)))
+                    (mtp-backend-list-files "mtp-files")))
+         (object-tree (mtp-tramp-build-object-tree objects))
+         (index-and-roots (mtp-tramp-build-path-index object-tree))
+         (path-index (car index-and-roots)))
+    (cl-letf (((symbol-function 'mtp-tramp-maybe-open-connection) (lambda (_v)))
+              ((symbol-function 'mtp-tramp--get-cache)
+               (lambda (_vec prop)
+                 (cond
+                  ((equal prop "mtp-object-tree") object-tree)
+                  ((equal prop "mtp-path-index") path-index)
+                  (t nil)))))
+      (let ((result (mtp-tramp-handle-file-name-all-completions "" "/mtp::/Document/")))
+        (should (member "Meeting Notes.pdf" result))
+        (should (member "Project Plan.pdf" result))))))
+
+(ert-deftest mtp-test-file-name-all-completions-prefix-filtering ()
+  (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
+         (objects (cl-letf (((symbol-function 'call-process)
+                             (lambda (_program &optional _infile buffer _display &rest _args)
+                               (when buffer
+                                 (with-current-buffer buffer
+                                   (insert fixture-output)))
+                               0)))
+                    (mtp-backend-list-files "mtp-files")))
+         (object-tree (mtp-tramp-build-object-tree objects))
+         (index-and-roots (mtp-tramp-build-path-index object-tree))
+         (path-index (car index-and-roots)))
+    (cl-letf (((symbol-function 'mtp-tramp-maybe-open-connection) (lambda (_v)))
+              ((symbol-function 'mtp-tramp--get-cache)
+               (lambda (_vec prop)
+                 (cond
+                  ((equal prop "mtp-object-tree") object-tree)
+                  ((equal prop "mtp-path-index") path-index)
+                  (t nil)))))
+      (let ((result (mtp-tramp-handle-file-name-all-completions "Project" "/mtp::/Document/")))
+        (should (member "Project Plan.pdf" result))
+        (should-not (member "Meeting Notes.pdf" result))))))
+
+(ert-deftest mtp-test-file-name-all-completions-empty-directory ()
+  (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
+         (objects (cl-letf (((symbol-function 'call-process)
+                             (lambda (_program &optional _infile buffer _display &rest _args)
+                               (when buffer
+                                 (with-current-buffer buffer
+                                   (insert fixture-output)))
+                               0)))
+                    (mtp-backend-list-files "mtp-files")))
+         (object-tree (mtp-tramp-build-object-tree objects))
+         (index-and-roots (mtp-tramp-build-path-index object-tree))
+         (path-index (car index-and-roots)))
+    (cl-letf (((symbol-function 'mtp-tramp-maybe-open-connection) (lambda (_v)))
+              ((symbol-function 'mtp-tramp--get-cache)
+               (lambda (_vec prop)
+                 (cond
+                  ((equal prop "mtp-object-tree") object-tree)
+                  ((equal prop "mtp-path-index") path-index)
+                  (t nil)))))
+      (let ((result (mtp-tramp-handle-file-name-all-completions "" "/mtp::/EmptyDir/")))
+        (should (null result))))))
+
+(ert-deftest mtp-test-file-name-all-completions-nonexistent-directory ()
+  (let* ((fixture-output (mtp-test-read-fixture "mtp-files-supernote.txt"))
+         (objects (cl-letf (((symbol-function 'call-process)
+                             (lambda (_program &optional _infile buffer _display &rest _args)
+                               (when buffer
+                                 (with-current-buffer buffer
+                                   (insert fixture-output)))
+                               0)))
+                    (mtp-backend-list-files "mtp-files")))
+         (object-tree (mtp-tramp-build-object-tree objects))
+         (index-and-roots (mtp-tramp-build-path-index object-tree))
+         (path-index (car index-and-roots)))
+    (cl-letf (((symbol-function 'mtp-tramp-maybe-open-connection) (lambda (_v)))
+              ((symbol-function 'mtp-tramp--get-cache)
+               (lambda (_vec prop)
+                 (cond
+                  ((equal prop "mtp-object-tree") object-tree)
+                  ((equal prop "mtp-path-index") path-index)
+                  (t nil)))))
+      (let ((result (mtp-tramp-handle-file-name-all-completions "" "/mtp::/NonexistentDir/")))
+        (should (null result))))))
+
 (provide 'mtp-test)
 
 ;;; mtp-test.el ends here

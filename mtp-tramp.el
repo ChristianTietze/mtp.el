@@ -50,7 +50,21 @@
 
 (defun mtp-tramp-parse-device-names (_ignore)
   "Return a list of (nil host) tuples for MTP device completion."
-  nil)
+  (condition-case nil
+      (when (bound-and-true-p mtp-detect-program)
+        (let ((devices (mtp-backend-detect mtp-detect-program)))
+          (when devices
+            (mapcar
+             (lambda (device)
+               (let* ((serial (plist-get device :serial))
+                      (model (plist-get device :model))
+                      (known (when (bound-and-true-p mtp-known-devices)
+                               (alist-get serial mtp-known-devices nil nil #'equal)))
+                      (name (or (plist-get known :name)
+                                (replace-regexp-in-string " " "_" model))))
+                 (list nil name)))
+             devices))))
+    (error nil)))
 
 (defun mtp-tramp-build-object-tree (objects)
   "Build object-tree hash-table from flat OBJECTS list.
@@ -542,8 +556,24 @@ Signals file-missing if FILENAME does not exist on the device."
 
 (defun mtp-tramp-handle-file-name-all-completions (filename directory)
   "Like `file-name-all-completions' for Tramp MTP files.
-FILENAME DIRECTORY are currently ignored."
-  (ignore filename directory))
+FILENAME is the prefix to match against.
+DIRECTORY is the directory to list completions from."
+  (with-parsed-tramp-file-name (expand-file-name directory) nil
+    (mtp-tramp-maybe-open-connection v)
+    (let* ((object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
+           (path-index (mtp-tramp--get-cache v "mtp-path-index"))
+           (normalized (mtp-tramp--normalize-path localname))
+           (children (mtp-tramp-children object-tree path-index normalized)))
+      (when children
+        (let ((candidates '()))
+          (dolist (child children)
+            (let* ((name (plist-get child :name))
+                   (type (plist-get child :type))
+                   (entry (if (eq type 'dir)
+                              (concat name "/")
+                            name)))
+              (push entry candidates)))
+          (all-completions filename candidates))))))
 
 (defun mtp-tramp-handle-file-readable-p (filename)
   "Like `file-readable-p' for Tramp MTP files.
