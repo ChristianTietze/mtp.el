@@ -85,14 +85,15 @@ entries from being incorrectly overwritten as files."
 
 (defun mtp-tramp--fixup-storage-ids (object-tree device)
   "Fix up zero storage-ids in OBJECT-TREE using DEVICE's primary storage-id.
-Modifies OBJECT-TREE in place by replacing any :storage-id of 0
+Updates OBJECT-TREE entries by replacing any :storage-id of 0
 with the device's :storage-id from DEVICE plist."
   (let ((primary-storage-id (plist-get device :storage-id)))
     (when primary-storage-id
       (maphash
-       (lambda (_id obj)
+       (lambda (id obj)
          (when (zerop (plist-get obj :storage-id))
-           (plist-put obj :storage-id primary-storage-id)))
+           (puthash id (plist-put (copy-sequence obj) :storage-id primary-storage-id)
+                    object-tree)))
        object-tree))))
 
 (defun mtp-tramp-build-path-index (object-tree)
