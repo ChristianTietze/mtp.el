@@ -314,9 +314,9 @@ passed through for local-to-local."
             (let* ((dest-path-index (mtp-tramp--get-cache v "mtp-path-index"))
                    (dest-object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
                    (dest-device (mtp-tramp--get-cache v "mtp-device"))
-                   (normalized-dest (mtp-tramp--normalize-path localname)))
-              (when (and (not ok-if-already-exists)
-                         (gethash normalized-dest dest-path-index))
+                   (normalized-dest (mtp-tramp--normalize-path localname))
+                   (existing-id (gethash normalized-dest dest-path-index)))
+              (when (and (not ok-if-already-exists) existing-id)
                 (tramp-error v 'file-already-exists newname))
               (let ((temp-file (tramp-compat-make-temp-file filename)))
                 (unwind-protect
@@ -328,6 +328,10 @@ passed through for local-to-local."
                                                 source-id
                                                 temp-file)))
                       (with-parsed-tramp-file-name newname nil
+                        (when (and ok-if-already-exists existing-id)
+                          (with-tramp-progress-reporter
+                              v 3 (format "Deleting existing file at %s" newname)
+                            (mtp-backend-delete-file (symbol-value 'mtp-delfile-program) existing-id)))
                         (let* ((parent-path (file-name-directory (directory-file-name localname)))
                                (normalized-parent (mtp-tramp--normalize-path parent-path))
                                (parent-id nil)
@@ -357,10 +361,14 @@ passed through for local-to-local."
         (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
                (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
                (device (mtp-tramp--get-cache v "mtp-device"))
-               (normalized-dest (mtp-tramp--normalize-path localname)))
-          (when (and (not ok-if-already-exists)
-                     (gethash normalized-dest path-index))
+               (normalized-dest (mtp-tramp--normalize-path localname))
+               (existing-id (gethash normalized-dest path-index)))
+          (when (and (not ok-if-already-exists) existing-id)
             (tramp-error v 'file-already-exists newname))
+          (when (and ok-if-already-exists existing-id)
+            (with-tramp-progress-reporter
+                v 3 (format "Deleting existing file at %s" newname)
+              (mtp-backend-delete-file (symbol-value 'mtp-delfile-program) existing-id)))
           (let* ((parent-path (file-name-directory (directory-file-name localname)))
                  (normalized-parent (mtp-tramp--normalize-path parent-path))
                  (parent-id nil)
@@ -789,6 +797,7 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
            (device (mtp-tramp--get-cache v "mtp-device"))
            (parent-path (file-name-directory (directory-file-name localname)))
            (normalized-parent (mtp-tramp--normalize-path parent-path))
+           (normalized-dest (mtp-tramp--normalize-path localname))
            (parent-id nil)
            (storage-id nil)
            (tmpfile (tramp-compat-make-temp-file filename)))
@@ -802,6 +811,11 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
             (tramp-error v 'file-error "Parent directory does not exist: %s" parent-path))
           (setq parent-id (plist-get parent-obj :id)
                 storage-id (plist-get parent-obj :storage-id)))))
+      (let ((existing-id (gethash normalized-dest path-index)))
+        (when existing-id
+          (with-tramp-progress-reporter
+              v 3 (format "Deleting existing file at %s" filename)
+            (mtp-backend-delete-file (symbol-value 'mtp-delfile-program) existing-id))))
       (unwind-protect
           (progn
             (when (and append (file-exists-p filename))
