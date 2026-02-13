@@ -262,36 +262,55 @@ Returns string like \"5.2 GB / 32.0 GB\" or \"N/A\" if values are nil."
 (defvar mtp-devices-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "RET") #'mtp-devices-browse)
-    (define-key map (kbd "g") #'mtp-devices-refresh)
     (define-key map (kbd "d") #'mtp-devices-disconnect)
     map))
 
-(define-derived-mode mtp-devices-mode special-mode "MTP-Devices"
+(define-derived-mode mtp-devices-mode tabulated-list-mode "MTP-Devices"
   "Major mode for listing MTP devices."
-  (setq-local buffer-read-only t))
+  (setq tabulated-list-format
+        [("Model" 24 t)
+         ("Manufacturer" 16 t)
+         ("Serial" 20 t)
+         ("Storage" 20 t)
+         ("Bus" 8 t)])
+  (setq tabulated-list-padding 2)
+  (add-hook 'tabulated-list-revert-hook #'mtp--refresh-device-entries nil t)
+  (tabulated-list-init-header))
 
 (defun mtp-devices-browse ()
   "Browse device at point in device list buffer."
   (interactive)
-  (let ((device (button-get (button-at (point)) 'device)))
+  (let ((device (tabulated-list-get-id)))
     (unless device
       (user-error "No device at point"))
     (mtp-browse device)))
 
-(defun mtp-devices-refresh ()
-  "Refresh the device list buffer."
-  (interactive)
-  (unless (eq major-mode 'mtp-devices-mode)
-    (user-error "Not in MTP Devices buffer"))
-  (mtp-list-devices))
-
 (defun mtp-devices-disconnect ()
   "Disconnect device at point."
   (interactive)
-  (let ((device (button-get (button-at (point)) 'device)))
+  (let ((device (tabulated-list-get-id)))
     (unless device
       (user-error "No device at point"))
     (mtp-disconnect (plist-get device :name))))
+
+(defun mtp--refresh-device-entries ()
+  "Refresh `tabulated-list-entries' from connected devices."
+  (setq tabulated-list-entries
+        (mapcar #'mtp--device-to-tabulated-entry (mtp-devices))))
+
+(defun mtp--device-to-tabulated-entry (device)
+  "Convert DEVICE plist to a `tabulated-list-entries' entry."
+  (let* ((model (or (plist-get device :model) ""))
+         (manufacturer (or (plist-get device :manufacturer) ""))
+         (serial (or (plist-get device :serial) ""))
+         (storage-free (plist-get device :storage-free))
+         (storage-total (plist-get device :storage-total))
+         (bus (or (plist-get device :bus) 0))
+         (devnum (or (plist-get device :devnum) 0)))
+    (list device
+          (vector model manufacturer serial
+                  (mtp--format-storage storage-free storage-total)
+                  (format "%d,%d" bus devnum)))))
 
 ;;;###autoload
 (defun mtp-list-devices ()
@@ -301,42 +320,12 @@ Press RET on a device to browse it with `mtp-browse'.
 Press g to refresh the list.
 Press d to disconnect a device."
   (interactive)
-  (let ((buffer (get-buffer-create "*MTP Devices*"))
-        (devices (mtp-devices)))
+  (let ((buffer (get-buffer-create "*MTP Devices*")))
     (with-current-buffer buffer
-      (let ((inhibit-read-only t))
-        (erase-buffer)
-        (if (null devices)
-            (insert "No MTP devices connected.\n\n"
-                    "Connect an MTP device via USB and press 'g' to refresh.\n")
-          (insert (format "%-20s %-20s %-20s %-20s %s\n"
-                          "Model" "Manufacturer" "Serial" "Storage" "Bus"))
-          (insert (make-string 80 ?-) "\n")
-          (dolist (device devices)
-            (let* ((model (plist-get device :model))
-                   (manufacturer (plist-get device :manufacturer))
-                   (serial (plist-get device :serial))
-                   (storage-free (plist-get device :storage-free))
-                   (storage-total (plist-get device :storage-total))
-                   (bus (plist-get device :bus))
-                   (devnum (plist-get device :devnum))
-                   (storage-str (mtp--format-storage storage-free storage-total))
-                   (bus-str (format "%d,%d" bus devnum))
-                   (line-start (point)))
-              (insert (format "%-20s %-20s %-20s %-20s %s\n"
-                              (truncate-string-to-width model 20 nil nil t)
-                              (truncate-string-to-width manufacturer 20 nil nil t)
-                              (truncate-string-to-width serial 20 nil nil t)
-                              (truncate-string-to-width storage-str 20 nil nil t)
-                              bus-str))
-              (make-text-button line-start (1- (point))
-                                'device device
-                                'follow-link t
-                                'help-echo "Press RET to browse this device"))))
-        (goto-char (point-min))
-        (when devices
-          (forward-line 2)))
-      (mtp-devices-mode))
+      (mtp-devices-mode)
+      (setq tabulated-list-entries
+            (mapcar #'mtp--device-to-tabulated-entry (mtp-devices)))
+      (tabulated-list-print t))
     (switch-to-buffer buffer)))
 
 ;;;###autoload
