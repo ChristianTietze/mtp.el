@@ -10,8 +10,6 @@ Collected during module track (Phase 7) implementation.
 
 ## Nice to Have
 
-- **Debug level defcustom wrapping**: `mtp-module-debug-level` is a raw C function (0-9 integer). Needs a `defcustom` with `:set` function in `mtp.el` eventually. (TASK-026)
-
 - **Module tests always skip in `make test`**: All TASK-026 ERT tests use `skip-unless (featurep 'mtp-module)` but `make test` doesn't load the compiled module. Consider adding a `make test-module` target or loading the module in test setup when available. (TASK-026)
 
 - **Path edge cases**: resolve-path doesn't explicitly handle double slashes ("//"), trailing slashes, or relative paths. Should be hardened if real-world paths include these. (TASK-027)

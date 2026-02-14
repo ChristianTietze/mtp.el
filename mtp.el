@@ -121,6 +121,34 @@ Can be a device name, serial number, or nil."
                  (string :tag "Device name or serial"))
   :group 'mtp)
 
+(defcustom mtp-module-debug-level 0
+  "libmtp debug verbosity (bitfield, 0-15).
+Applied when the dynamic module loads via `with-eval-after-load',
+or immediately when set via `customize-variable' if already loaded.
+
+Levels (combine with bitwise OR):
+  0 (0x00) - No debug output (default)
+  1 (0x01) - PTP protocol commands and responses
+  2 (0x02) - Playlist operations
+  4 (0x04) - USB transport layer
+  8 (0x08) - USB data packet hex dumps
+
+Useful combinations:
+  1 - Day-to-day development (PTP command flow)
+  9 - Deep debugging (PTP + hex dumps)
+
+Output goes to stderr, not `*Messages*'.  To capture it:
+  emacs 2>&1 | tee /tmp/mtp-debug.log
+
+Elisp-level operation logging uses Tramp verbosity instead:
+  (setq tramp-verbose 6)"
+  :type 'integer
+  :group 'mtp
+  :set (lambda (sym val)
+         (set-default sym val)
+         (when (fboundp 'mtp-module-debug-level)
+           (mtp-module-debug-level val))))
+
 (mtp-backend-check-dependencies mtp-detect-program)
 
 (defun mtp-device-register (device)

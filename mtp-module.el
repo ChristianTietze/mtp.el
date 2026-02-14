@@ -35,6 +35,12 @@
            (message "mtp-module: failed to load %s: %s" path (error-message-string err))))
       (message "mtp-module: compiled module not found at %s" path))))
 
+(with-eval-after-load 'mtp-module
+  (when (and (fboundp 'mtp-module-debug-level)
+             (boundp 'mtp-module-debug-level)
+             (> mtp-module-debug-level 0))
+    (mtp-module-debug-level mtp-module-debug-level)))
+
 (provide 'mtp-module)
 
 ;;; mtp-module.el ends here
