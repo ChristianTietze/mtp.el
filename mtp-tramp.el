@@ -478,11 +478,10 @@ TRASH is accepted but ignored; MTP does not support trash."
               (tramp-error v 'file-error "Directory not empty: %s" directory))
             (when recursive
               (let ((descendants (mtp-tramp--module-collect-descendants v object-id)))
-                (dolist (desc descendants)
-                  (let ((desc-path (plist-get desc :path)))
-                    (mtp-backend-delete-file desc-path v))))))
+                (dolist (desc-id descendants)
+                  (mtp-backend-delete-file nil desc-id v)))))
           (with-tramp-progress-reporter v 3 (format "Deleting directory %s" directory)
-            (mtp-backend-delete-file normalized v))
+            (mtp-backend-delete-file nil object-id v))
           (tramp-flush-file-properties v localname))
       (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
              (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
@@ -530,7 +529,7 @@ TRASH is accepted but ignored; MTP does not support trash."
   (tramp-get-connection-property vec property))
 
 (defun mtp-tramp--module-backend-p (vec)
-  "Return non-nil if VEC uses the module backend."
+  "Return non-nil when VEC is a module backend connection."
   (eq 'module (or (tramp-get-connection-property vec "mtp-backend-type") 'cli)))
 
 (defun mtp-tramp--module-resolve (vec path)

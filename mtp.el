@@ -44,6 +44,9 @@
 (require 'transient)
 (require 'cl-lib)
 
+(declare-function mtp-tramp--refresh-cache "mtp-tramp")
+(declare-function mtp-tramp-maybe-open-connection "mtp-tramp")
+
 (defgroup mtp nil
   "Access MTP devices from Emacs."
   :group 'files
@@ -370,6 +373,11 @@ Already disconnected devices are handled as a no-op."
                 (p (get-buffer-process (tramp-get-connection-buffer vec))))
             (when (and p (processp p))
               (delete-process p))
+            (when (eq 'module (tramp-get-connection-property vec "mtp-backend-type" nil))
+              (let ((handle (tramp-get-connection-property vec "mtp-device-handle" nil)))
+                (when handle
+                  (mtp-backend-close handle)
+                  (tramp-message vec 3 "MTP [module]: released device handle"))))
             (tramp-flush-connection-properties vec)
             (tramp-flush-directory-properties vec "/")
             (when (buffer-live-p buf)
