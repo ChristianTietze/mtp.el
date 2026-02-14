@@ -2,6 +2,7 @@ EMACS         ?= emacs
 INIT_DIR      := --init-directory=$(CURDIR)/dev
 BATCH         := $(EMACS) $(INIT_DIR) --batch
 MODULE_SUFFIX := $(shell $(BATCH) --eval '(princ module-file-suffix)')
+EMACS_INCLUDE ?= $(shell $(EMACS) --batch --eval '(princ (catch '"'"'found (dolist (rel '"'"'("../../../include" "../../include" "../include" "/usr/local/include" "/usr/include")) (let ((path (expand-file-name rel invocation-directory))) (when (file-exists-p (expand-file-name "emacs-module.h" path)) (throw '"'"'found path)))) ""))' 2>/dev/null)
 
 SRCS     := mtp.el mtp-tramp.el mtp-backend.el mtp-module.el
 TESTS    := test/mtp-test.el
@@ -55,7 +56,11 @@ module:
 		echo "Skipping module build: libmtp not found"; \
 		exit 0; \
 	fi
-	$(CC) -shared -fpic -Wall -Wextra -I/opt/homebrew/Cellar/emacs-plus@30/30.2/include $(shell pkg-config --cflags libmtp) -o mtp-module$(MODULE_SUFFIX) mtp-module.c $(shell pkg-config --libs libmtp)
+	@if [ -z "$(EMACS_INCLUDE)" ]; then \
+		echo "Error: emacs-module.h not found. Install Emacs with module support or set EMACS_INCLUDE=/path/to/include"; \
+		exit 1; \
+	fi
+	$(CC) -shared -fpic -Wall -Wextra -I$(EMACS_INCLUDE) $(shell pkg-config --cflags libmtp) -o mtp-module$(MODULE_SUFFIX) mtp-module.c $(shell pkg-config --libs libmtp)
 	@echo "Module built: mtp-module$(MODULE_SUFFIX)"
 	@echo "Linked libmtp version: $$(pkg-config --modversion libmtp)"
 
