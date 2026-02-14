@@ -366,7 +366,7 @@ passed through for local-to-local."
                           (with-tramp-progress-reporter
                               v2 3 (format "Uploading temp to %s" newname)
                             (if (mtp-tramp--module-backend-p v2)
-                                (let ((storage-id (tramp-get-connection-property v2 "mtp-storage-id" nil)))
+                                (let ((storage-id (mtp-tramp--module-storage-id-for-parent v2 parent-id)))
                                   (mtp-backend-send-file nil temp-file parent-id storage-id v2))
                               (let* ((dest-device (mtp-tramp--get-cache v2 "mtp-device"))
                                      (dest-object-tree (mtp-tramp--get-cache v2 "mtp-object-tree"))
@@ -399,14 +399,14 @@ passed through for local-to-local."
                      (normalized-parent (mtp-tramp--normalize-path parent-path))
                      (parent-id (if (string= normalized-parent "/")
                                     0
-                                  (mtp-tramp--module-resolve v normalized-parent)))
-                     (storage-id (tramp-get-connection-property v "mtp-storage-id" nil)))
+                                  (mtp-tramp--module-resolve v normalized-parent))))
                 (unless parent-id
                   (tramp-error v 'file-error "Parent directory does not exist: %s" parent-path))
-                (with-tramp-progress-reporter
-                    v 3 (format "Copying %s to %s" filename newname)
-                  (mtp-backend-send-file nil filename parent-id storage-id v))
-                (tramp-flush-file-properties v localname)))
+                (let ((storage-id (mtp-tramp--module-storage-id-for-parent v parent-id)))
+                  (with-tramp-progress-reporter
+                      v 3 (format "Copying %s to %s" filename newname)
+                    (mtp-backend-send-file nil filename parent-id storage-id v))
+                  (tramp-flush-file-properties v localname))))
           (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
                  (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
                  (device (mtp-tramp--get-cache v "mtp-device"))
@@ -540,10 +540,21 @@ Returns object-id or nil if not found.
 For root path \"/\", returns 0."
   (if (string= path "/")
       0
-    (let ((handle (tramp-get-connection-property vec "mtp-device-handle" nil))
-          (storage-id (tramp-get-connection-property vec "mtp-storage-id" nil)))
-      (when (and handle storage-id)
-        (mtp-backend-resolve-path handle path storage-id vec)))))
+    (let ((handle (tramp-get-connection-property vec "mtp-device-handle" nil)))
+      (when handle
+        (mtp-backend-resolve-path handle path vec)))))
+
+(defun mtp-tramp--module-storage-id-for-parent (vec parent-id)
+  "Get storage-id for PARENT-ID using module backend.
+VEC is the Tramp connection vector.
+PARENT-ID is the parent object-id (0 for root).
+Returns storage-id (0 for libmtp default if parent-id is 0)."
+  (if (zerop parent-id)
+      0
+    (let ((handle (tramp-get-connection-property vec "mtp-device-handle" nil)))
+      (if handle
+          (or (plist-get (mtp-module-get-metadata handle parent-id) :storage-id) 0)
+        0))))
 
 (defun mtp-tramp--module-list-children (vec object-id)
   "List children of OBJECT-ID using module backend.
@@ -834,16 +845,15 @@ PARENTS if non-nil, create intermediate directories as needed."
                           (progn
                             (setq parent-id obj-id
                                   current-path test-path))
-                        (with-tramp-progress-reporter
-                            v 3 (format "Creating directory %s" test-path)
-                          (mtp-backend-make-directory nil component parent-id
-                                                      (tramp-get-connection-property v "mtp-storage-id" nil)
-                                                      v)
-                          (tramp-flush-file-properties v test-path)
-                          (if-let ((new-obj-id (mtp-tramp--module-resolve v test-path)))
-                              (setq parent-id new-obj-id
-                                    current-path test-path)
-                            (tramp-error v 'file-error "Failed to create directory: %s" test-path)))))))
+                        (let ((storage-id (mtp-tramp--module-storage-id-for-parent v parent-id)))
+                          (with-tramp-progress-reporter
+                              v 3 (format "Creating directory %s" test-path)
+                            (mtp-backend-make-directory nil component parent-id storage-id v)
+                            (tramp-flush-file-properties v test-path)
+                            (if-let ((new-obj-id (mtp-tramp--module-resolve v test-path)))
+                                (setq parent-id new-obj-id
+                                      current-path test-path)
+                              (tramp-error v 'file-error "Failed to create directory: %s" test-path))))))))
               (let* ((parent-path (file-name-directory (directory-file-name localname)))
                      (normalized-parent (mtp-tramp--normalize-path parent-path))
                      (dir-name (file-name-nondirectory (directory-file-name localname)))
@@ -852,12 +862,11 @@ PARENTS if non-nil, create intermediate directories as needed."
                                   (mtp-tramp--module-resolve v normalized-parent))))
                 (unless parent-id
                   (tramp-error v 'file-error "Parent directory does not exist: %s" parent-path))
-                (with-tramp-progress-reporter
-                    v 3 (format "Creating directory %s" dir)
-                  (mtp-backend-make-directory nil dir-name parent-id
-                                              (tramp-get-connection-property v "mtp-storage-id" nil)
-                                              v)
-                  (tramp-flush-file-properties v localname))))))
+                (let ((storage-id (mtp-tramp--module-storage-id-for-parent v parent-id)))
+                  (with-tramp-progress-reporter
+                      v 3 (format "Creating directory %s" dir)
+                    (mtp-backend-make-directory nil dir-name parent-id storage-id v)
+                    (tramp-flush-file-properties v localname)))))))
       (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
              (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
              (device (mtp-tramp--get-cache v "mtp-device"))
@@ -958,15 +967,15 @@ OK-IF-ALREADY-EXISTS if non-nil allows overwriting existing destination."
                        (new-name (file-name-nondirectory (directory-file-name (tramp-file-name-localname v2))))
                        (dest-parent-id (if (string= normalized-dest-dir "/")
                                            0
-                                         (mtp-tramp--module-resolve v1 normalized-dest-dir)))
-                       (storage-id (tramp-get-connection-property v1 "mtp-storage-id" nil)))
+                                         (mtp-tramp--module-resolve v1 normalized-dest-dir))))
                   (unless dest-parent-id
                     (tramp-error v1 'file-error "Destination directory does not exist: %s" dest-dir))
-                  (with-tramp-progress-reporter
-                      v1 3 (format "Renaming %s to %s" filename newname)
-                    (mtp-backend-rename-file nil nil nil source-id dest-parent-id storage-id new-name v1 source-parent-id))
-                  (tramp-flush-file-properties v1 (tramp-file-name-localname v1))
-                  (tramp-flush-file-properties v1 (tramp-file-name-localname v2))))
+                  (let ((storage-id (mtp-tramp--module-storage-id-for-parent v1 dest-parent-id)))
+                    (with-tramp-progress-reporter
+                        v1 3 (format "Renaming %s to %s" filename newname)
+                      (mtp-backend-rename-file nil nil nil source-id dest-parent-id storage-id new-name v1 source-parent-id))
+                    (tramp-flush-file-properties v1 (tramp-file-name-localname v1))
+                    (tramp-flush-file-properties v1 (tramp-file-name-localname v2)))))
             (let* ((path-index (mtp-tramp--get-cache v1 "mtp-path-index"))
                    (object-tree (mtp-tramp--get-cache v1 "mtp-object-tree"))
                    (normalized-source (mtp-tramp--normalize-path (tramp-file-name-localname v1)))
@@ -1054,7 +1063,6 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
                (parent-id (if (string= normalized-parent "/")
                               0
                             (mtp-tramp--module-resolve v normalized-parent)))
-               (storage-id (tramp-get-connection-property v "mtp-storage-id" nil))
                (tmpfile (tramp-compat-make-temp-file filename)))
           (unless parent-id
             (tramp-error v 'file-error "Parent directory does not exist: %s" parent-path))
@@ -1062,24 +1070,25 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
             (with-tramp-progress-reporter
                 v 3 (format "Deleting existing file at %s" filename)
               (mtp-backend-delete-file normalized-dest v)))
-          (unwind-protect
-              (progn
-                (when (and append (file-exists-p filename))
-                  (copy-file filename tmpfile 'ok)
-                  (set-file-modes tmpfile (logior (or (file-modes tmpfile) 0) #o0600)))
-                (let (create-lockfiles)
-                  (write-region start end tmpfile append 'no-message))
-                (with-tramp-progress-reporter
-                    v 3 (format "Uploading %s to %s" tmpfile filename)
-                  (mtp-backend-send-file nil tmpfile parent-id storage-id v))
-                (tramp-flush-file-properties v localname)
-                (when visit
-                  (set-visited-file-modtime)
-                  (set-buffer-modified-p nil))
-                (when (stringp visit)
-                  (setq buffer-file-name visit)))
-            (when (file-exists-p tmpfile)
-              (delete-file tmpfile))))
+          (let ((storage-id (mtp-tramp--module-storage-id-for-parent v parent-id)))
+            (unwind-protect
+                (progn
+                  (when (and append (file-exists-p filename))
+                    (copy-file filename tmpfile 'ok)
+                    (set-file-modes tmpfile (logior (or (file-modes tmpfile) 0) #o0600)))
+                  (let (create-lockfiles)
+                    (write-region start end tmpfile append 'no-message))
+                  (with-tramp-progress-reporter
+                      v 3 (format "Uploading %s to %s" tmpfile filename)
+                    (mtp-backend-send-file nil tmpfile parent-id storage-id v))
+                  (tramp-flush-file-properties v localname)
+                  (when visit
+                    (set-visited-file-modtime)
+                    (set-buffer-modified-p nil))
+                  (when (stringp visit)
+                    (setq buffer-file-name visit)))
+              (when (file-exists-p tmpfile)
+                (delete-file tmpfile)))))
       (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
              (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
              (device (mtp-tramp--get-cache v "mtp-device"))
@@ -1136,6 +1145,7 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
 (declare-function mtp-newfolder-program "mtp")
 (declare-function mtp-known-devices "mtp")
 (declare-function mtp-module-storage-info "mtp-module")
+(declare-function mtp-module-get-metadata "mtp-module")
 (declare-function mtp-tramp--refresh-cache "mtp-tramp")
 
 (defun mtp-tramp-maybe-open-connection (vec)

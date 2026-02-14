@@ -35,6 +35,7 @@
 (declare-function mtp-module-mkdir "mtp-module")
 (declare-function mtp-module-move "mtp-module")
 (declare-function mtp-module-rename "mtp-module")
+(declare-function mtp-module-get-metadata "mtp-module")
 (declare-function mtp-module-backend-info "mtp-module")
 
 (require 'mtp-module nil t)
@@ -704,29 +705,28 @@ Returns list of object plists in module mode, nil in CLI mode."
     ('module
      (mtp-backend--dispatch-log vec "list-dir" 'module object-id)
      (if handle
-         (mtp-module-list-dir handle object-id)
+         (mtp-module-list-dir handle 0 object-id)
        (error "MTP module: no device handle")))
     ('cli
      (mtp-backend--dispatch-log vec "list-dir" 'cli object-id)
      nil)))
 
-(defun mtp-backend-resolve-path (handle path storage-id &optional vec)
+(defun mtp-backend-resolve-path (handle path &optional vec)
   "Resolve PATH to object-id using the active backend.
 HANDLE is the device handle (used in module mode).
 PATH is the absolute path string to resolve.
-STORAGE-ID is the storage area identifier.
 VEC is optional Tramp connection vector (for logging).
 Returns object-id in module mode, nil in CLI mode."
   (unless (string-prefix-p "/" path)
     (error "MTP resolve-path: expected absolute path, got %S" path))
   (pcase mtp-backend-type
     ('module
-     (mtp-backend--dispatch-log vec "resolve-path" 'module path storage-id)
+     (mtp-backend--dispatch-log vec "resolve-path" 'module path 0)
      (if handle
-         (mtp-module-resolve-path handle path storage-id)
+         (mtp-module-resolve-path handle path 0)
        (error "MTP module: no device handle")))
     ('cli
-     (mtp-backend--dispatch-log vec "resolve-path" 'cli path storage-id)
+     (mtp-backend--dispatch-log vec "resolve-path" 'cli path 0)
      nil)))
 
 (provide 'mtp-backend)
