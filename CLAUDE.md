@@ -53,7 +53,7 @@ After each task, run `make all`. All three (compile + lint + test) must pass bef
 
 ## Known Limitations
 
-- **Single storage per device**: Only the first storage is used at connection time. Multi-storage devices (internal + SD card) expose only the primary storage through the module backend. The CLI backend partially handles this because `mtp-files` returns per-object storage-ids across all storages, but root operations still use the device-level storage-id. To fully support multi-storage: pass `storage_id=0` to `LIBMTP_Get_Files_And_Folders` for cross-storage listing, and use the parent object's storage-id for write operations.
+- **Flat multi-storage namespace**: Both backends merge all storages into a single directory tree (storage_id=0 for reads, parent object's storage-id for writes). This works but can theoretically have name collisions if two storages have identically-named root directories. Other tools (GVFS, Windows Explorer, Android File Transfer) show separate virtual directories per storage ("Internal Storage/", "SD Card/") instead. See IMPROVEMENTS.md for future virtual-directory approach.
 
 ## C Module Error Handling
 

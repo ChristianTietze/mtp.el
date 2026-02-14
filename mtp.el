@@ -32,12 +32,10 @@
 ;; in-memory hash table.
 ;;
 ;; Known limitations:
-;; - Single storage per device: only the first storage is used.  Devices
-;;   with multiple storages (e.g., internal + SD card) expose only the
-;;   primary storage.  The CLI backend partially handles multi-storage
-;;   because mtp-files returns objects across all storages with per-object
-;;   storage-ids, but the module backend is locked to the first storage
-;;   selected at connection time.
+;; - Flat multi-storage namespace: all storages are merged into a single
+;;   directory tree.  This can cause name collisions if two storages have
+;;   identically-named root directories.  Other tools (GVFS, Windows
+;;   Explorer) show separate virtual directories per storage instead.
 ;;
 ;; Usage:
 ;;   (require 'mtp)

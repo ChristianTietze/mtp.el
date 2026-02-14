@@ -8,7 +8,7 @@ Collected during module track (Phase 7) implementation.
 
 ## Nice to Have
 
-- **Multi-storage device support**: Only the first storage is used. Module backend caches a single `"mtp-storage-id"` at connection time; all handlers use it. CLI backend is better (per-object storage-ids from `mtp-files`) but root operations still use device-level storage-id. Fix: pass `storage_id=0` to `LIBMTP_Get_Files_And_Folders` for cross-storage listing, use parent object's storage-id for writes. Intersects with Tramp file-property caching work. (TASK-027)
+- **Virtual storage directories**: The current multi-storage approach merges all storages into a flat namespace (storage_id=0 for reads, parent's storage-id for writes). GVFS, Windows Explorer, and Android File Transfer instead show separate top-level virtual directories per storage (e.g., "Internal Storage/", "SD Card/") using storage descriptions from `LIBMTP_Get_Storage()`. This avoids potential name collisions across storages and matches user expectations on multi-storage Android devices. Would require synthesizing virtual directory entries at the root level and routing operations by storage prefix. (TASK-027)
 
 - **Move error message convention**: Spec requires message contains "MoveObject". Design uses "MoveObject not supported" and "MoveObject failed" — both contain "MoveObject" so callers can match. Should be consistent across implementations. (TASK-029)
 
