@@ -2,14 +2,6 @@
 
 Collected during module track (Phase 7) implementation.
 
-## Critical
-
-- **Hardcoded Emacs include path**: Implementation adds `/opt/homebrew/Cellar/emacs-plus@30/30.2/include` for `emacs-module.h`. This is machine-specific. Should detect via `pkg-config emacs` or make it configurable. (TASK-025)
-
-- **Serial number hardcoded to "0"**: `mtp-module-detect` sets `:serial` to `"0"` rather than extracting from LIBMTP device info. This may need fixing when devices with real serial numbers are tested — the CLI backend extracts serial from `mtp-detect` output. (TASK-026)
-
-- **Folder tree cleanup**: `LIBMTP_Get_Folder_List_For_Storage` returns a tree (sibling/child pointers), not a simple linked list. Needs recursive free or `LIBMTP_destroy_folder_t()` if available. Must verify cleanup on all paths. (TASK-029)
-
 ## Nice to Have
 
 - **Compiler flag divergence**: Artifacts specify `-Wall -Wextra -Wpedantic` but SPEC.md Section 7.3 only shows `-Wall -Wextra`. Currently using `-Wall -Wextra` in Makefile. Consider adding `-Wpedantic` for stricter C11 compliance. (TASK-025)
