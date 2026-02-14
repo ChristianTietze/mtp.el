@@ -31,6 +31,14 @@
 ;; listing on connection open, and serves all read operations from an
 ;; in-memory hash table.
 ;;
+;; Known limitations:
+;; - Single storage per device: only the first storage is used.  Devices
+;;   with multiple storages (e.g., internal + SD card) expose only the
+;;   primary storage.  The CLI backend partially handles multi-storage
+;;   because mtp-files returns objects across all storages with per-object
+;;   storage-ids, but the module backend is locked to the first storage
+;;   selected at connection time.
+;;
 ;; Usage:
 ;;   (require 'mtp)
 ;;   M-x mtp-browse RET
@@ -122,7 +130,7 @@ Can be a device name, serial number, or nil."
   :group 'mtp)
 
 (defcustom mtp-module-debug-level 0
-  "libmtp debug verbosity (bitfield, 0-15).
+  "Libmtp debug verbosity (bitfield, 0-15).
 Applied when the dynamic module loads via `with-eval-after-load',
 or immediately when set via `customize-variable' if already loaded.
 
@@ -138,7 +146,7 @@ Useful combinations:
   9 - Deep debugging (PTP + hex dumps)
 
 Output goes to stderr, not `*Messages*'.  To capture it:
-  emacs 2>&1 | tee /tmp/mtp-debug.log
+  Emacs 2>&1 | tee /tmp/mtp-debug.log
 
 Elisp-level operation logging uses Tramp verbosity instead:
   (setq tramp-verbose 6)"

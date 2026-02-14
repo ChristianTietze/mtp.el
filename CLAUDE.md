@@ -51,6 +51,10 @@ After each task, run `make all`. All three (compile + lint + test) must pass bef
 - `tramp-gvfs.el` also claims the `"mtp"` method name — register conditionally on `tramp-gvfs-enabled` being nil
 - `tramp-skeleton-*` macros (Emacs 29+) are NOT used — all handlers implement boilerplate manually for Emacs 28.1 compatibility
 
+## Known Limitations
+
+- **Single storage per device**: Only the first storage is used at connection time. Multi-storage devices (internal + SD card) expose only the primary storage through the module backend. The CLI backend partially handles this because `mtp-files` returns per-object storage-ids across all storages, but root operations still use the device-level storage-id. To fully support multi-storage: pass `storage_id=0` to `LIBMTP_Get_Files_And_Folders` for cross-storage listing, and use the parent object's storage-id for write operations.
+
 ## C Module Error Handling
 
 C dynamic modules cannot safely throw Elisp errors for all failure modes. Use a two-layer defense:
