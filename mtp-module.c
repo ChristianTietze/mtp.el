@@ -162,7 +162,19 @@ Fmtp_module_detect(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
 
     plist_args[4] = env->intern(env, ":serial");
     const char *ser = "0";
+    char *serial_str = NULL;
+    LIBMTP_mtpdevice_t *temp_device = LIBMTP_Open_Raw_Device_Uncached(raw);
+    if (temp_device) {
+      serial_str = LIBMTP_Get_Serialnumber(temp_device);
+      if (serial_str) {
+        ser = serial_str;
+      }
+      LIBMTP_Release_Device(temp_device);
+    }
     plist_args[5] = env->make_string(env, ser, strlen(ser));
+    if (serial_str) {
+      free(serial_str);
+    }
 
     plist_args[6] = env->intern(env, ":bus");
     plist_args[7] = env->make_integer(env, raw->bus_location);
