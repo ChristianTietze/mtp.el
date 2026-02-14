@@ -4,3 +4,4 @@
 /dev/elpa/
 tools/mtp-send
 make_output.log
+update_handlers.sh
