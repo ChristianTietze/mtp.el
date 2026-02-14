@@ -19,5 +19,3 @@ Collected during module track (Phase 7) implementation.
 - **Device plist documentation gap**: Artifacts could better clarify that `mtp-module-detect` returns raw libmtp fields (`:manufacturer`, `:model`, `:serial`, `:bus`, `:devnum`, `:vendor-id`, `:product-id`) which is a subset of the enriched CLI plist (which also has `:storage-id`, `:storage-total`, `:storage-free`). Storage info comes from a separate `mtp-module-storage-info` call. (TASK-026)
 
 - **Cross-verify test dependency**: The integration test comparing `mtp-module-detect` vs `mtp-backend-detect` references the CLI backend which already exists, but test should be clearly marked as requiring a real device. (TASK-026)
-
-- **LIBMTP_destroy_file_t vs manual free**: Design doesn't specify canonical approach. Some libmtp versions may not export `LIBMTP_destroy_file_t`. Implementation should choose one pattern and document the choice. (TASK-027)

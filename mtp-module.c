@@ -422,8 +422,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
         free(result_array);
         while (current) {
           LIBMTP_file_t *next = current->next;
-          if (current->filename) free(current->filename);
-          free(current);
+          LIBMTP_destroy_file_t(current);
           current = next;
         }
         signal_file_error(env, "Memory allocation failed during list-dir");
@@ -437,8 +436,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
       free(result_array);
       while (current) {
         LIBMTP_file_t *next = current->next;
-        if (current->filename) free(current->filename);
-        free(current);
+        LIBMTP_destroy_file_t(current);
         current = next;
       }
       return env->intern(env, "nil");
@@ -447,8 +445,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
     result_array[count++] = plist;
 
     LIBMTP_file_t *next = current->next;
-    if (current->filename) free(current->filename);
-    free(current);
+    LIBMTP_destroy_file_t(current);
     current = next;
   }
 
@@ -483,8 +480,7 @@ Fmtp_module_get_metadata(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
 
   emacs_value result = make_file_plist(env, file);
 
-  if (file->filename) free(file->filename);
-  free(file);
+  LIBMTP_destroy_file_t(file);
 
   return result;
 }
@@ -541,8 +537,7 @@ Fmtp_module_resolve_path(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
       current = files;
       while (current) {
         LIBMTP_file_t *next = current->next;
-        if (current->filename) free(current->filename);
-        free(current);
+        LIBMTP_destroy_file_t(current);
         current = next;
       }
       free(path_copy);
@@ -556,8 +551,7 @@ Fmtp_module_resolve_path(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
       current = files;
       while (current) {
         LIBMTP_file_t *next = current->next;
-        if (current->filename) free(current->filename);
-        free(current);
+        LIBMTP_destroy_file_t(current);
         current = next;
       }
       free(path_copy);
@@ -569,8 +563,7 @@ Fmtp_module_resolve_path(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
     current = files;
     while (current) {
       LIBMTP_file_t *next = current->next;
-      if (current->filename) free(current->filename);
-      free(current);
+      LIBMTP_destroy_file_t(current);
       current = next;
     }
 
@@ -847,8 +840,7 @@ Fmtp_module_rename(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
 
     ret = LIBMTP_Set_File_Name(handle->device, file, new_name);
 
-    if (file->filename) free(file->filename);
-    free(file);
+    LIBMTP_destroy_file_t(file);
   }
 
   free(new_name);

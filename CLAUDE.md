@@ -82,7 +82,7 @@ Tramp connection properties (per device):
 
 ## System Dependencies
 
-Requires `libmtp` system package: `brew install libmtp`
+Requires `libmtp` >= 1.1.0: `brew install libmtp`. The build pins this minimum via `pkg-config --atleast-version`. All `LIBMTP_file_t` deallocation uses `LIBMTP_destroy_file_t()` (available since 0.0.3) rather than manual free
 
 Emacs: 28.1+ (for built-in `transient`), currently running 30.2 via `emacs-plus@30` with dynamic modules enabled.
 

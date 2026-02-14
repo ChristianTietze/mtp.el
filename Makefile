@@ -53,15 +53,15 @@ test-integ:
 	sh test/test-integ.sh
 
 tools:
-	@if ! pkg-config --exists libmtp; then \
-		echo "Error: libmtp not found. Install with: brew install libmtp"; \
+	@if ! pkg-config --atleast-version=1.1.0 libmtp; then \
+		echo "Error: libmtp >= 1.1.0 not found. Install with: brew install libmtp"; \
 		exit 1; \
 	fi
 	$(CC) -Wall -Wextra -std=c99 $(shell pkg-config --cflags libmtp) -o tools/mtp-send tools/mtp-send.c $(shell pkg-config --libs libmtp)
 
 module:
-	@if ! pkg-config --exists libmtp; then \
-		echo "Skipping module build: libmtp not found"; \
+	@if ! pkg-config --atleast-version=1.1.0 libmtp; then \
+		echo "Skipping module build: libmtp >= 1.1.0 not found"; \
 		exit 0; \
 	fi
 	@if [ -z "$(EMACS_INCLUDE)" ]; then \
