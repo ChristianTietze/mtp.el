@@ -1,0 +1,973 @@
+#include <emacs-module.h>
+#include <libmtp.h>
+#include <string.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+
+int plugin_is_GPL_compatible;
+
+typedef struct {
+  LIBMTP_mtpdevice_t *device;
+  int is_null;
+} mtp_device_handle;
+
+static void
+finalize_device_handle(void *ptr)
+{
+  mtp_device_handle *handle = (mtp_device_handle *)ptr;
+  if (handle && !handle->is_null && handle->device) {
+    LIBMTP_Release_Device(handle->device);
+    handle->device = NULL;
+    handle->is_null = 1;
+  }
+  free(handle);
+}
+
+static emacs_value
+make_file_plist(emacs_env *env, LIBMTP_file_t *file)
+{
+  emacs_value plist_args[14];
+  emacs_value list_func = env->intern(env, "list");
+
+  plist_args[0] = env->intern(env, ":id");
+  plist_args[1] = env->make_integer(env, file->item_id);
+
+  plist_args[2] = env->intern(env, ":name");
+  const char *name = file->filename ? file->filename : "";
+  plist_args[3] = env->make_string(env, name, strlen(name));
+
+  plist_args[4] = env->intern(env, ":size");
+  plist_args[5] = env->make_integer(env, file->filesize);
+
+  plist_args[6] = env->intern(env, ":type");
+  plist_args[7] = (file->filetype == LIBMTP_FILETYPE_FOLDER) ?
+                  env->intern(env, "dir") : env->intern(env, "file");
+
+  plist_args[8] = env->intern(env, ":parent-id");
+  plist_args[9] = env->make_integer(env, file->parent_id);
+
+  plist_args[10] = env->intern(env, ":storage-id");
+  plist_args[11] = env->make_integer(env, file->storage_id);
+
+  plist_args[12] = env->intern(env, ":mtime");
+  plist_args[13] = env->make_integer(env, file->modificationdate);
+
+  return env->funcall(env, list_func, 14, plist_args);
+}
+
+static mtp_device_handle*
+validate_alive_handle(emacs_env *env, emacs_value handle_arg)
+{
+  mtp_device_handle *handle = env->get_user_ptr(env, handle_arg);
+  if (!handle || handle->is_null || !handle->device) {
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    const char *error_msg = "Device handle is not alive";
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    return NULL;
+  }
+  return handle;
+}
+
+static void
+signal_mtp_error(emacs_env *env, LIBMTP_mtpdevice_t *device, const char *context, uint32_t id)
+{
+  char error_msg[1024];
+  int offset = 0;
+
+  offset += snprintf(error_msg + offset, sizeof(error_msg) - offset, "%s (ID %u)", context, id);
+
+  LIBMTP_error_t *errstack = LIBMTP_Get_Errorstack(device);
+  if (errstack && offset < (int)sizeof(error_msg) - 1) {
+    offset += snprintf(error_msg + offset, sizeof(error_msg) - offset, ": %s", errstack->error_text);
+  }
+
+  emacs_value signal_symbol = env->intern(env, "file-error");
+  emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+  env->non_local_exit_signal(env, signal_symbol, error_string);
+
+  LIBMTP_Clear_Errorstack(device);
+}
+
+static emacs_value
+Fmtp_module_init(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)nargs;
+  (void)args;
+  (void)data;
+
+  LIBMTP_Init();
+  return env->intern(env, "t");
+}
+
+static emacs_value
+Fmtp_module_version(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)nargs;
+  (void)args;
+  (void)data;
+
+  const char *version = LIBMTP_VERSION_STRING;
+  return env->make_string(env, version, strlen(version));
+}
+
+static emacs_value
+Fmtp_module_backend_info(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)nargs;
+  (void)args;
+  (void)data;
+
+  const char *version = LIBMTP_VERSION_STRING;
+  emacs_value plist_args[4];
+  plist_args[0] = env->intern(env, ":libmtp-version");
+  plist_args[1] = env->make_string(env, version, strlen(version));
+  plist_args[2] = env->intern(env, ":module-api-version");
+  plist_args[3] = env->make_integer(env, 1);
+
+  emacs_value list_func = env->intern(env, "list");
+  return env->funcall(env, list_func, 4, plist_args);
+}
+
+static emacs_value
+Fmtp_module_detect(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)nargs;
+  (void)args;
+  (void)data;
+
+  LIBMTP_raw_device_t *raw_devices = NULL;
+  int numdevs = 0;
+  LIBMTP_error_number_t err = LIBMTP_Detect_Raw_Devices(&raw_devices, &numdevs);
+
+  if (err != LIBMTP_ERROR_NONE || numdevs == 0) {
+    free(raw_devices);
+    return env->intern(env, "nil");
+  }
+
+  emacs_value list_func = env->intern(env, "list");
+  emacs_value *device_plists = malloc(numdevs * sizeof(emacs_value));
+
+  for (int i = 0; i < numdevs; i++) {
+    LIBMTP_raw_device_t *raw = &raw_devices[i];
+    emacs_value plist_args[14];
+
+    plist_args[0] = env->intern(env, ":manufacturer");
+    const char *mfr = raw->device_entry.vendor ? raw->device_entry.vendor : "Unknown";
+    plist_args[1] = env->make_string(env, mfr, strlen(mfr));
+
+    plist_args[2] = env->intern(env, ":model");
+    const char *mdl = raw->device_entry.product ? raw->device_entry.product : "Unknown";
+    plist_args[3] = env->make_string(env, mdl, strlen(mdl));
+
+    plist_args[4] = env->intern(env, ":serial");
+    const char *ser = "0";
+    plist_args[5] = env->make_string(env, ser, strlen(ser));
+
+    plist_args[6] = env->intern(env, ":bus");
+    plist_args[7] = env->make_integer(env, raw->bus_location);
+
+    plist_args[8] = env->intern(env, ":devnum");
+    plist_args[9] = env->make_integer(env, raw->devnum);
+
+    plist_args[10] = env->intern(env, ":vendor-id");
+    plist_args[11] = env->make_integer(env, raw->device_entry.vendor_id);
+
+    plist_args[12] = env->intern(env, ":product-id");
+    plist_args[13] = env->make_integer(env, raw->device_entry.product_id);
+
+    device_plists[i] = env->funcall(env, list_func, 14, plist_args);
+  }
+
+  emacs_value result = env->funcall(env, list_func, numdevs, device_plists);
+
+  free(device_plists);
+  free(raw_devices);
+
+  return result;
+}
+
+static emacs_value
+Fmtp_module_open(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+
+  if (nargs != 2) {
+    emacs_value signal_symbol = env->intern(env, "wrong-number-of-arguments");
+    emacs_value signal_data = env->make_integer(env, nargs);
+    env->non_local_exit_signal(env, signal_symbol, signal_data);
+    return env->intern(env, "nil");
+  }
+
+  int bus = env->extract_integer(env, args[0]);
+  int devnum = env->extract_integer(env, args[1]);
+
+  LIBMTP_raw_device_t *raw_devices = NULL;
+  int numdevs = 0;
+  LIBMTP_error_number_t err = LIBMTP_Detect_Raw_Devices(&raw_devices, &numdevs);
+
+  if (err != LIBMTP_ERROR_NONE || numdevs == 0) {
+    free(raw_devices);
+    char error_msg[256];
+    snprintf(error_msg, sizeof(error_msg), "No MTP devices found (bus %d, devnum %d)", bus, devnum);
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    return env->intern(env, "nil");
+  }
+
+  LIBMTP_raw_device_t *target_device = NULL;
+  for (int i = 0; i < numdevs; i++) {
+    if (raw_devices[i].bus_location == (uint32_t)bus && raw_devices[i].devnum == (uint8_t)devnum) {
+      target_device = &raw_devices[i];
+      break;
+    }
+  }
+
+  if (!target_device) {
+    free(raw_devices);
+    char error_msg[256];
+    snprintf(error_msg, sizeof(error_msg), "Device not found at bus %d, devnum %d", bus, devnum);
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    return env->intern(env, "nil");
+  }
+
+  LIBMTP_mtpdevice_t *device = LIBMTP_Open_Raw_Device_Uncached(target_device);
+  free(raw_devices);
+
+  if (!device) {
+    char error_msg[256];
+    snprintf(error_msg, sizeof(error_msg), "Failed to open device at bus %d, devnum %d", bus, devnum);
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    return env->intern(env, "nil");
+  }
+
+  mtp_device_handle *handle = malloc(sizeof(mtp_device_handle));
+  handle->device = device;
+  handle->is_null = 0;
+
+  return env->make_user_ptr(env, finalize_device_handle, handle);
+}
+
+static emacs_value
+Fmtp_module_close(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+
+  if (nargs != 1) {
+    emacs_value signal_symbol = env->intern(env, "wrong-number-of-arguments");
+    emacs_value signal_data = env->make_integer(env, nargs);
+    env->non_local_exit_signal(env, signal_symbol, signal_data);
+    return env->intern(env, "nil");
+  }
+
+  mtp_device_handle *handle = env->get_user_ptr(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "t");
+  }
+
+  if (!handle->is_null && handle->device) {
+    LIBMTP_Release_Device(handle->device);
+    handle->device = NULL;
+    handle->is_null = 1;
+  }
+
+  return env->intern(env, "t");
+}
+
+static emacs_value
+Fmtp_module_handle_alive_p(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+
+  if (nargs != 1) {
+    emacs_value signal_symbol = env->intern(env, "wrong-number-of-arguments");
+    emacs_value signal_data = env->make_integer(env, nargs);
+    env->non_local_exit_signal(env, signal_symbol, signal_data);
+    return env->intern(env, "nil");
+  }
+
+  mtp_device_handle *handle = env->get_user_ptr(env, args[0]);
+  if (!handle || handle->is_null || !handle->device) {
+    return env->intern(env, "nil");
+  }
+
+  return env->intern(env, "t");
+}
+
+static emacs_value
+Fmtp_module_storage_info(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+
+  if (nargs != 1) {
+    emacs_value signal_symbol = env->intern(env, "wrong-number-of-arguments");
+    emacs_value signal_data = env->make_integer(env, nargs);
+    env->non_local_exit_signal(env, signal_symbol, signal_data);
+    return env->intern(env, "nil");
+  }
+
+  mtp_device_handle *handle = env->get_user_ptr(env, args[0]);
+  if (!handle || handle->is_null || !handle->device) {
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    const char *error_msg = "Device handle is not alive";
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    return env->intern(env, "nil");
+  }
+
+  LIBMTP_devicestorage_t *storage = handle->device->storage;
+  if (!storage) {
+    return env->intern(env, "nil");
+  }
+
+  emacs_value list_func = env->intern(env, "list");
+  int storage_count = 0;
+  LIBMTP_devicestorage_t *s = storage;
+  while (s) {
+    storage_count++;
+    s = s->next;
+  }
+
+  emacs_value *storage_plists = malloc(storage_count * sizeof(emacs_value));
+  int idx = 0;
+  s = storage;
+  while (s) {
+    emacs_value plist_args[8];
+
+    plist_args[0] = env->intern(env, ":id");
+    plist_args[1] = env->make_integer(env, s->id);
+
+    plist_args[2] = env->intern(env, ":description");
+    const char *desc = s->StorageDescription ? s->StorageDescription : "";
+    plist_args[3] = env->make_string(env, desc, strlen(desc));
+
+    plist_args[4] = env->intern(env, ":capacity");
+    plist_args[5] = env->make_integer(env, s->MaxCapacity);
+
+    plist_args[6] = env->intern(env, ":free-space");
+    plist_args[7] = env->make_integer(env, s->FreeSpaceInBytes);
+
+    storage_plists[idx++] = env->funcall(env, list_func, 8, plist_args);
+    s = s->next;
+  }
+
+  emacs_value result = env->funcall(env, list_func, storage_count, storage_plists);
+  free(storage_plists);
+
+  return result;
+}
+
+static emacs_value
+Fmtp_module_debug_level(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+
+  if (nargs != 1) {
+    emacs_value signal_symbol = env->intern(env, "wrong-number-of-arguments");
+    emacs_value signal_data = env->make_integer(env, nargs);
+    env->non_local_exit_signal(env, signal_symbol, signal_data);
+    return env->intern(env, "nil");
+  }
+
+  int level = env->extract_integer(env, args[0]);
+  LIBMTP_Set_Debug(level);
+
+  return env->intern(env, "t");
+}
+
+static emacs_value
+Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  uint32_t storage_id = (uint32_t)env->extract_integer(env, args[1]);
+  uint32_t parent_id = (uint32_t)env->extract_integer(env, args[2]);
+
+  LIBMTP_file_t *files = LIBMTP_Get_Files_And_Folders(handle->device, storage_id, parent_id);
+
+  if (!files) {
+    return env->intern(env, "nil");
+  }
+
+  size_t capacity = 64;
+  size_t count = 0;
+  emacs_value *result_array = malloc(capacity * sizeof(emacs_value));
+
+  LIBMTP_file_t *current = files;
+  while (current) {
+    if (count >= capacity) {
+      capacity *= 2;
+      emacs_value *new_array = realloc(result_array, capacity * sizeof(emacs_value));
+      if (!new_array) {
+        free(result_array);
+        while (current) {
+          LIBMTP_file_t *next = current->next;
+          if (current->filename) free(current->filename);
+          free(current);
+          current = next;
+        }
+        emacs_value signal_symbol = env->intern(env, "file-error");
+        const char *error_msg = "Memory allocation failed during list-dir";
+        emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+        env->non_local_exit_signal(env, signal_symbol, error_string);
+        return env->intern(env, "nil");
+      }
+      result_array = new_array;
+    }
+
+    emacs_value plist = make_file_plist(env, current);
+    if (env->non_local_exit_check(env) != emacs_funcall_exit_return) {
+      free(result_array);
+      while (current) {
+        LIBMTP_file_t *next = current->next;
+        if (current->filename) free(current->filename);
+        free(current);
+        current = next;
+      }
+      return env->intern(env, "nil");
+    }
+
+    result_array[count++] = plist;
+
+    LIBMTP_file_t *next = current->next;
+    if (current->filename) free(current->filename);
+    free(current);
+    current = next;
+  }
+
+  emacs_value list_func = env->intern(env, "list");
+  emacs_value result = env->funcall(env, list_func, count, result_array);
+  free(result_array);
+
+  return result;
+}
+
+static emacs_value
+Fmtp_module_get_metadata(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  uint32_t object_id = (uint32_t)env->extract_integer(env, args[1]);
+
+  LIBMTP_file_t *file = LIBMTP_Get_Filemetadata(handle->device, object_id);
+
+  if (!file) {
+    char error_msg[256];
+    snprintf(error_msg, sizeof(error_msg), "Object not found: %u", object_id);
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    return env->intern(env, "nil");
+  }
+
+  emacs_value result = make_file_plist(env, file);
+
+  if (file->filename) free(file->filename);
+  free(file);
+
+  return result;
+}
+
+static emacs_value
+Fmtp_module_resolve_path(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  uint32_t storage_id = (uint32_t)env->extract_integer(env, args[1]);
+
+  ptrdiff_t path_size = 0;
+  env->copy_string_contents(env, args[2], NULL, &path_size);
+  char *path = malloc(path_size);
+  env->copy_string_contents(env, args[2], path, &path_size);
+
+  if (strcmp(path, "/") == 0) {
+    free(path);
+    return env->intern(env, "nil");
+  }
+
+  char *path_copy = strdup(path);
+  free(path);
+
+  char *saveptr = NULL;
+  char *component = strtok_r(path_copy, "/", &saveptr);
+  uint32_t current_parent = 0;
+
+  while (component) {
+    LIBMTP_file_t *files = LIBMTP_Get_Files_And_Folders(handle->device, storage_id, current_parent);
+
+    int found = 0;
+    LIBMTP_file_t *current = files;
+    LIBMTP_file_t *match = NULL;
+
+    while (current) {
+      if (current->filename && strcmp(current->filename, component) == 0) {
+        found = 1;
+        match = current;
+        break;
+      }
+      current = current->next;
+    }
+
+    if (!found) {
+      current = files;
+      while (current) {
+        LIBMTP_file_t *next = current->next;
+        if (current->filename) free(current->filename);
+        free(current);
+        current = next;
+      }
+      free(path_copy);
+      return env->intern(env, "nil");
+    }
+
+    char *next_component = strtok_r(NULL, "/", &saveptr);
+    if (!next_component) {
+      emacs_value result = make_file_plist(env, match);
+
+      current = files;
+      while (current) {
+        LIBMTP_file_t *next = current->next;
+        if (current->filename) free(current->filename);
+        free(current);
+        current = next;
+      }
+      free(path_copy);
+      return result;
+    }
+
+    current_parent = match->item_id;
+
+    current = files;
+    while (current) {
+      LIBMTP_file_t *next = current->next;
+      if (current->filename) free(current->filename);
+      free(current);
+      current = next;
+    }
+
+    component = next_component;
+  }
+
+  free(path_copy);
+  return env->intern(env, "nil");
+}
+
+static emacs_value
+Fmtp_module_get_file(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  uint32_t object_id = (uint32_t)env->extract_integer(env, args[1]);
+
+  ptrdiff_t path_size = 0;
+  env->copy_string_contents(env, args[2], NULL, &path_size);
+  char *local_path = malloc(path_size);
+  env->copy_string_contents(env, args[2], local_path, &path_size);
+
+  int ret = LIBMTP_Get_File_To_File(handle->device, object_id, local_path, NULL, NULL);
+
+  if (ret != 0) {
+    signal_mtp_error(env, handle->device, "Failed to get file", object_id);
+    free(local_path);
+    return env->intern(env, "nil");
+  }
+
+  emacs_value result = env->make_string(env, local_path, strlen(local_path));
+  free(local_path);
+
+  return result;
+}
+
+static emacs_value
+Fmtp_module_send_file(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  ptrdiff_t local_path_size = 0;
+  env->copy_string_contents(env, args[1], NULL, &local_path_size);
+  char *local_path = malloc(local_path_size);
+  env->copy_string_contents(env, args[1], local_path, &local_path_size);
+
+  uint32_t parent_id = (uint32_t)env->extract_integer(env, args[2]);
+  uint32_t storage_id = (uint32_t)env->extract_integer(env, args[3]);
+
+  ptrdiff_t filename_size = 0;
+  env->copy_string_contents(env, args[4], NULL, &filename_size);
+  char *filename = malloc(filename_size);
+  env->copy_string_contents(env, args[4], filename, &filename_size);
+
+  struct stat st;
+  if (stat(local_path, &st) != 0) {
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    char error_msg[512];
+    snprintf(error_msg, sizeof(error_msg), "Cannot stat local file: %s", local_path);
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    free(local_path);
+    free(filename);
+    return env->intern(env, "nil");
+  }
+
+  LIBMTP_file_t *file_metadata = LIBMTP_new_file_t();
+  file_metadata->filename = strdup(filename);
+  file_metadata->filesize = st.st_size;
+  file_metadata->filetype = LIBMTP_FILETYPE_UNKNOWN;
+  file_metadata->parent_id = parent_id;
+  file_metadata->storage_id = storage_id;
+
+  int ret = LIBMTP_Send_File_From_File(handle->device, local_path, file_metadata, NULL, NULL);
+
+  if (ret != 0) {
+    signal_mtp_error(env, handle->device, "Failed to send file", parent_id);
+    LIBMTP_destroy_file_t(file_metadata);
+    free(local_path);
+    free(filename);
+    return env->intern(env, "nil");
+  }
+
+  emacs_value result = env->make_integer(env, file_metadata->item_id);
+
+  LIBMTP_destroy_file_t(file_metadata);
+  free(local_path);
+  free(filename);
+
+  return result;
+}
+
+static emacs_value
+Fmtp_module_delete(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  uint32_t object_id = (uint32_t)env->extract_integer(env, args[1]);
+
+  int ret = LIBMTP_Delete_Object(handle->device, object_id);
+
+  if (ret != 0) {
+    signal_mtp_error(env, handle->device, "Failed to delete object", object_id);
+    return env->intern(env, "nil");
+  }
+
+  return env->intern(env, "t");
+}
+
+static emacs_value
+Fmtp_module_mkdir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  ptrdiff_t name_size = 0;
+  env->copy_string_contents(env, args[1], NULL, &name_size);
+  char *name = malloc(name_size);
+  env->copy_string_contents(env, args[1], name, &name_size);
+
+  char *name_copy = strdup(name);
+  free(name);
+
+  if (!name_copy) {
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    const char *error_msg = "Memory allocation failed for folder name";
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+    return env->intern(env, "nil");
+  }
+
+  uint32_t parent_id = (uint32_t)env->extract_integer(env, args[2]);
+  uint32_t storage_id = (uint32_t)env->extract_integer(env, args[3]);
+
+  uint32_t new_id = LIBMTP_Create_Folder(handle->device, name_copy, parent_id, storage_id);
+
+  if (new_id == 0) {
+    signal_mtp_error(env, handle->device, "Failed to create folder", parent_id);
+    return env->intern(env, "nil");
+  }
+
+  return env->make_integer(env, new_id);
+}
+
+static emacs_value
+Fmtp_module_move(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  uint32_t object_id = (uint32_t)env->extract_integer(env, args[1]);
+  uint32_t storage_id = (uint32_t)env->extract_integer(env, args[2]);
+  uint32_t new_parent_id = (uint32_t)env->extract_integer(env, args[3]);
+
+  int ret = LIBMTP_Move_Object(handle->device, object_id, storage_id, new_parent_id);
+
+  if (ret != 0) {
+    char error_msg[1024];
+    int offset = 0;
+
+    offset += snprintf(error_msg + offset, sizeof(error_msg) - offset, "MoveObject failed (ID %u)", object_id);
+
+    LIBMTP_error_t *errstack = LIBMTP_Get_Errorstack(handle->device);
+    if (errstack && offset < (int)sizeof(error_msg) - 1) {
+      offset += snprintf(error_msg + offset, sizeof(error_msg) - offset, ": %s", errstack->error_text);
+    }
+
+    emacs_value signal_symbol = env->intern(env, "file-error");
+    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+    env->non_local_exit_signal(env, signal_symbol, error_string);
+
+    LIBMTP_Clear_Errorstack(handle->device);
+    return env->intern(env, "nil");
+  }
+
+  return env->intern(env, "t");
+}
+
+static void
+destroy_folder_tree(LIBMTP_folder_t *folder)
+{
+  if (!folder) return;
+
+  destroy_folder_tree(folder->sibling);
+  destroy_folder_tree(folder->child);
+
+  if (folder->name) free(folder->name);
+  free(folder);
+}
+
+static LIBMTP_folder_t*
+find_folder_by_id(LIBMTP_folder_t *folder, uint32_t target_id)
+{
+  if (!folder) return NULL;
+
+  if (folder->folder_id == target_id) {
+    return folder;
+  }
+
+  LIBMTP_folder_t *found = find_folder_by_id(folder->child, target_id);
+  if (found) return found;
+
+  return find_folder_by_id(folder->sibling, target_id);
+}
+
+static emacs_value
+Fmtp_module_rename(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
+{
+  (void)data;
+  (void)nargs;
+
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
+  }
+
+  uint32_t object_id = (uint32_t)env->extract_integer(env, args[1]);
+
+  ptrdiff_t name_size = 0;
+  env->copy_string_contents(env, args[2], NULL, &name_size);
+  char *new_name = malloc(name_size);
+  env->copy_string_contents(env, args[2], new_name, &name_size);
+
+  emacs_value is_dir_val = args[3];
+  emacs_value nil_sym = env->intern(env, "nil");
+  int is_dir = !env->eq(env, is_dir_val, nil_sym);
+
+  int ret = -1;
+
+  if (is_dir) {
+    LIBMTP_folder_t *folders = LIBMTP_Get_Folder_List(handle->device);
+
+    if (!folders) {
+      char error_msg[256];
+      snprintf(error_msg, sizeof(error_msg), "Failed to get folder list for rename of folder %u", object_id);
+      emacs_value signal_symbol = env->intern(env, "file-error");
+      emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+      env->non_local_exit_signal(env, signal_symbol, error_string);
+      free(new_name);
+      return env->intern(env, "nil");
+    }
+
+    LIBMTP_folder_t *target_folder = find_folder_by_id(folders, object_id);
+
+    if (!target_folder) {
+      char error_msg[256];
+      snprintf(error_msg, sizeof(error_msg), "Folder not found: %u", object_id);
+      emacs_value signal_symbol = env->intern(env, "file-error");
+      emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+      env->non_local_exit_signal(env, signal_symbol, error_string);
+      destroy_folder_tree(folders);
+      free(new_name);
+      return env->intern(env, "nil");
+    }
+
+    ret = LIBMTP_Set_Folder_Name(handle->device, target_folder, new_name);
+
+    destroy_folder_tree(folders);
+  } else {
+    LIBMTP_file_t *file = LIBMTP_Get_Filemetadata(handle->device, object_id);
+
+    if (!file) {
+      char error_msg[256];
+      snprintf(error_msg, sizeof(error_msg), "File not found: %u", object_id);
+      emacs_value signal_symbol = env->intern(env, "file-error");
+      emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
+      env->non_local_exit_signal(env, signal_symbol, error_string);
+      free(new_name);
+      return env->intern(env, "nil");
+    }
+
+    ret = LIBMTP_Set_File_Name(handle->device, file, new_name);
+
+    if (file->filename) free(file->filename);
+    free(file);
+  }
+
+  free(new_name);
+
+  if (ret != 0) {
+    signal_mtp_error(env, handle->device, "Failed to rename object", object_id);
+    return env->intern(env, "nil");
+  }
+
+  return env->intern(env, "t");
+}
+
+int
+emacs_module_init(struct emacs_runtime *ert)
+{
+  if (ert->size < (ptrdiff_t)sizeof(*ert))
+    return 1;
+
+  emacs_env *env = ert->get_environment(ert);
+  if (env->size < (ptrdiff_t)sizeof(*env))
+    return 2;
+
+  emacs_value defalias = env->intern(env, "defalias");
+  emacs_value args[2];
+
+  args[0] = env->intern(env, "mtp-module-init");
+  args[1] = env->make_function(env, 0, 0, Fmtp_module_init, NULL, NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-version");
+  args[1] = env->make_function(env, 0, 0, Fmtp_module_version, NULL, NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-backend-info");
+  args[1] = env->make_function(env, 0, 0, Fmtp_module_backend_info, NULL, NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-detect");
+  args[1] = env->make_function(env, 0, 0, Fmtp_module_detect, "Enumerate MTP devices. Returns list of plists with :manufacturer, :model, :serial, :bus, :devnum, :vendor-id, :product-id.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-open");
+  args[1] = env->make_function(env, 2, 2, Fmtp_module_open, "Open MTP device at BUS and DEVNUM. Returns user-ptr device handle. Signals file-error on failure.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-close");
+  args[1] = env->make_function(env, 1, 1, Fmtp_module_close, "Close MTP device HANDLE. Returns t. Idempotent.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-handle-alive-p");
+  args[1] = env->make_function(env, 1, 1, Fmtp_module_handle_alive_p, "Check if HANDLE is alive. Returns t if device pointer is non-null, nil otherwise.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-storage-info");
+  args[1] = env->make_function(env, 1, 1, Fmtp_module_storage_info, "Get storage info from HANDLE. Returns list of plists with :id, :description, :capacity, :free-space.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-debug-level");
+  args[1] = env->make_function(env, 1, 1, Fmtp_module_debug_level, "Set libmtp debug LEVEL (0-9). Returns t.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-list-dir");
+  args[1] = env->make_function(env, 3, 3, Fmtp_module_list_dir, "List directory contents for HANDLE at STORAGE-ID and PARENT-ID. Returns list of object plists.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-get-metadata");
+  args[1] = env->make_function(env, 2, 2, Fmtp_module_get_metadata, "Get metadata for HANDLE and OBJECT-ID. Returns object plist or signals file-error.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-resolve-path");
+  args[1] = env->make_function(env, 3, 3, Fmtp_module_resolve_path, "Resolve PATH on HANDLE at STORAGE-ID. Returns object plist or nil if not found.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-get-file");
+  args[1] = env->make_function(env, 3, 3, Fmtp_module_get_file, "Download object OBJECT-ID from HANDLE to LOCAL-PATH. Returns LOCAL-PATH on success or signals file-error.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-send-file");
+  args[1] = env->make_function(env, 5, 5, Fmtp_module_send_file, "Upload LOCAL-PATH to HANDLE at PARENT-ID in STORAGE-ID with FILENAME. Returns new object ID or signals file-error.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-delete");
+  args[1] = env->make_function(env, 2, 2, Fmtp_module_delete, "Delete object OBJECT-ID from HANDLE. Returns t on success or signals file-error.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-mkdir");
+  args[1] = env->make_function(env, 4, 4, Fmtp_module_mkdir, "Create folder NAME at PARENT-ID in STORAGE-ID on HANDLE. Returns new folder object ID or signals file-error.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-move");
+  args[1] = env->make_function(env, 4, 4, Fmtp_module_move, "Move OBJECT-ID to NEW-PARENT-ID in STORAGE-ID on HANDLE. Returns t on success or signals file-error with MoveObject in message.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-rename");
+  args[1] = env->make_function(env, 4, 4, Fmtp_module_rename, "Rename OBJECT-ID to NEW-NAME on HANDLE. IS-DIR non-nil for folders. Returns t on success or signals file-error.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  emacs_value provide = env->intern(env, "provide");
+  emacs_value feature = env->intern(env, "mtp-module");
+  env->funcall(env, provide, 1, &feature);
+
+  return 0;
+}
