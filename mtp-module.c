@@ -24,6 +24,16 @@ finalize_device_handle(void *ptr)
   free(handle);
 }
 
+static void
+signal_file_error(emacs_env *env, const char *msg)
+{
+  emacs_value signal_symbol = env->intern(env, "file-error");
+  emacs_value error_string = env->make_string(env, msg, strlen(msg));
+  emacs_value list_fn = env->intern(env, "list");
+  emacs_value signal_data = env->funcall(env, list_fn, 1, &error_string);
+  env->non_local_exit_signal(env, signal_symbol, signal_data);
+}
+
 static emacs_value
 make_file_plist(emacs_env *env, LIBMTP_file_t *file)
 {
@@ -61,10 +71,7 @@ validate_alive_handle(emacs_env *env, emacs_value handle_arg)
 {
   mtp_device_handle *handle = env->get_user_ptr(env, handle_arg);
   if (!handle || handle->is_null || !handle->device) {
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    const char *error_msg = "Device handle is not alive";
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, "Device handle is not alive");
     return NULL;
   }
   return handle;
@@ -83,9 +90,7 @@ signal_mtp_error(emacs_env *env, LIBMTP_mtpdevice_t *device, const char *context
     offset += snprintf(error_msg + offset, sizeof(error_msg) - offset, ": %s", errstack->error_text);
   }
 
-  emacs_value signal_symbol = env->intern(env, "file-error");
-  emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-  env->non_local_exit_signal(env, signal_symbol, error_string);
+  signal_file_error(env, error_msg);
 
   LIBMTP_Clear_Errorstack(device);
 }
@@ -223,9 +228,7 @@ Fmtp_module_open(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data
     free(raw_devices);
     char error_msg[256];
     snprintf(error_msg, sizeof(error_msg), "No MTP devices found (bus %d, devnum %d)", bus, devnum);
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, error_msg);
     return env->intern(env, "nil");
   }
 
@@ -241,9 +244,7 @@ Fmtp_module_open(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data
     free(raw_devices);
     char error_msg[256];
     snprintf(error_msg, sizeof(error_msg), "Device not found at bus %d, devnum %d", bus, devnum);
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, error_msg);
     return env->intern(env, "nil");
   }
 
@@ -253,9 +254,7 @@ Fmtp_module_open(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data
   if (!device) {
     char error_msg[256];
     snprintf(error_msg, sizeof(error_msg), "Failed to open device at bus %d, devnum %d", bus, devnum);
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, error_msg);
     return env->intern(env, "nil");
   }
 
@@ -326,10 +325,7 @@ Fmtp_module_storage_info(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
 
   mtp_device_handle *handle = env->get_user_ptr(env, args[0]);
   if (!handle || handle->is_null || !handle->device) {
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    const char *error_msg = "Device handle is not alive";
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, "Device handle is not alive");
     return env->intern(env, "nil");
   }
 
@@ -430,10 +426,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
           free(current);
           current = next;
         }
-        emacs_value signal_symbol = env->intern(env, "file-error");
-        const char *error_msg = "Memory allocation failed during list-dir";
-        emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-        env->non_local_exit_signal(env, signal_symbol, error_string);
+        signal_file_error(env, "Memory allocation failed during list-dir");
         return env->intern(env, "nil");
       }
       result_array = new_array;
@@ -484,9 +477,7 @@ Fmtp_module_get_metadata(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
   if (!file) {
     char error_msg[256];
     snprintf(error_msg, sizeof(error_msg), "Object not found: %u", object_id);
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, error_msg);
     return env->intern(env, "nil");
   }
 
@@ -648,11 +639,9 @@ Fmtp_module_send_file(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void 
 
   struct stat st;
   if (stat(local_path, &st) != 0) {
-    emacs_value signal_symbol = env->intern(env, "file-error");
     char error_msg[512];
     snprintf(error_msg, sizeof(error_msg), "Cannot stat local file: %s", local_path);
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, error_msg);
     free(local_path);
     free(filename);
     return env->intern(env, "nil");
@@ -727,10 +716,7 @@ Fmtp_module_mkdir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *dat
   free(name);
 
   if (!name_copy) {
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    const char *error_msg = "Memory allocation failed for folder name";
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, "Memory allocation failed for folder name");
     return env->intern(env, "nil");
   }
 
@@ -775,9 +761,7 @@ Fmtp_module_move(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data
       offset += snprintf(error_msg + offset, sizeof(error_msg) - offset, ": %s", errstack->error_text);
     }
 
-    emacs_value signal_symbol = env->intern(env, "file-error");
-    emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-    env->non_local_exit_signal(env, signal_symbol, error_string);
+    signal_file_error(env, error_msg);
 
     LIBMTP_Clear_Errorstack(handle->device);
     return env->intern(env, "nil");
@@ -831,9 +815,7 @@ Fmtp_module_rename(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
     if (!folders) {
       char error_msg[256];
       snprintf(error_msg, sizeof(error_msg), "Failed to get folder list for rename of folder %u", object_id);
-      emacs_value signal_symbol = env->intern(env, "file-error");
-      emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-      env->non_local_exit_signal(env, signal_symbol, error_string);
+      signal_file_error(env, error_msg);
       free(new_name);
       return env->intern(env, "nil");
     }
@@ -843,9 +825,7 @@ Fmtp_module_rename(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
     if (!target_folder) {
       char error_msg[256];
       snprintf(error_msg, sizeof(error_msg), "Folder not found: %u", object_id);
-      emacs_value signal_symbol = env->intern(env, "file-error");
-      emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-      env->non_local_exit_signal(env, signal_symbol, error_string);
+      signal_file_error(env, error_msg);
       LIBMTP_destroy_folder_t(folders);
       free(new_name);
       return env->intern(env, "nil");
@@ -860,9 +840,7 @@ Fmtp_module_rename(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
     if (!file) {
       char error_msg[256];
       snprintf(error_msg, sizeof(error_msg), "File not found: %u", object_id);
-      emacs_value signal_symbol = env->intern(env, "file-error");
-      emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
-      env->non_local_exit_signal(env, signal_symbol, error_string);
+      signal_file_error(env, error_msg);
       free(new_name);
       return env->intern(env, "nil");
     }
