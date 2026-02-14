@@ -51,6 +51,15 @@ After each task, run `make all`. All three (compile + lint + test) must pass bef
 - `tramp-gvfs.el` also claims the `"mtp"` method name — register conditionally on `tramp-gvfs-enabled` being nil
 - `tramp-skeleton-*` macros (Emacs 29+) are NOT used — all handlers implement boilerplate manually for Emacs 28.1 compatibility
 
+## C Module Error Handling
+
+C dynamic modules cannot safely throw Elisp errors for all failure modes. Use a two-layer defense:
+
+- **Elisp layer** (mtp-backend.el): validate all inputs before calling C, signal `error` with a descriptive message. This is the user-facing boundary.
+- **C layer** (mtp-module.c): `assert()` the same preconditions as crash-on-bug guards for programming errors that should never be reachable from user input.
+
+Every `assert()` in C must have a corresponding defensive check on the Elisp side. Use `env->non_local_exit_signal()` for runtime errors from libmtp (device disconnected, object not found), not for precondition violations.
+
 ## Caching Architecture
 
 Full file listing cached on first access via `mtp-files`. All read operations served from cache. Write operations invalidate and re-fetch.
