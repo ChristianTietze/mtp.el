@@ -6,7 +6,7 @@ The dynamic module backend (`mtp-module.c`) has device lifecycle, directory list
 
 - Add `mtp-module-delete` C function: wraps `LIBMTP_Delete_Object`, signals `file-error` on failure
 - Add `mtp-module-mkdir` C function: wraps `LIBMTP_Create_Folder`, returns new folder ID, signals `file-error` if ID is 0
-- Add `mtp-module-move` C function: wraps `LIBMTP_Move_Object`, signals `file-error` with message containing "MoveObject" or "not supported" so callers can distinguish unsupported operations from I/O errors
+- Add `mtp-module-move` C function: wraps `LIBMTP_Move_Object`, signals `file-error` with message containing "MoveObject failed" so callers can detect move failures and fall back to copy+delete
 - Add `mtp-module-rename` C function: wraps `LIBMTP_Set_File_Name` or `LIBMTP_Set_Folder_Name` based on `is-dir` flag, signals `file-error` on failure
 - Register all four functions in `emacs_module_init`
 - Add integration ERT tests using verify-after-mutate pattern for all operations

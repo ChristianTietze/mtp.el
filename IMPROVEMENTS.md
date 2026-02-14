@@ -9,5 +9,3 @@ Collected during module track (Phase 7) implementation.
 ## Nice to Have
 
 - **Virtual storage directories**: The current multi-storage approach merges all storages into a flat namespace (storage_id=0 for reads, parent's storage-id for writes). GVFS, Windows Explorer, and Android File Transfer instead show separate top-level virtual directories per storage (e.g., "Internal Storage/", "SD Card/") using storage descriptions from `LIBMTP_Get_Storage()`. This avoids potential name collisions across storages and matches user expectations on multi-storage Android devices. Would require synthesizing virtual directory entries at the root level and routing operations by storage prefix. (TASK-027)
-
-- **Move error message convention**: Spec requires message contains "MoveObject". Design uses "MoveObject not supported" and "MoveObject failed" — both contain "MoveObject" so callers can match. Should be consistent across implementations. (TASK-029)

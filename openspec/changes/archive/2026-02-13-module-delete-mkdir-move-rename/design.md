@@ -11,7 +11,7 @@ The existing helpers `validate_alive_handle` and `signal_mtp_error` handle all e
 **Goals:**
 - Implement four C functions: `Fmtp_module_delete`, `Fmtp_module_mkdir`, `Fmtp_module_move`, `Fmtp_module_rename`
 - Register them as Emacs Lisp functions in `emacs_module_init`
-- Ensure move failure messages contain "MoveObject" or "not supported" so the backend dispatch layer (TASK-030) can implement three-tier rename fallback
+- Ensure move failure messages contain "MoveObject failed" so the backend dispatch layer (TASK-030) can implement three-tier rename fallback
 - Add integration tests that verify mutations took effect on the device
 
 **Non-Goals:**
@@ -36,7 +36,7 @@ The name string must be copied via `strdup` because `LIBMTP_Create_Folder` may m
 
 ### 3. Move: LIBMTP_Move_Object with distinguishable error
 
-`mtp-module-move` takes HANDLE, OBJECT-ID, STORAGE-ID, NEW-PARENT-ID. Calls `LIBMTP_Move_Object(device, object_id, storage_id, new_parent_id)`. Returns `t` on success. On failure, signals `file-error` with a message containing "MoveObject not supported" or "MoveObject failed" so the dispatch layer can catch the error and fall through to rename or copy+delete.
+`mtp-module-move` takes HANDLE, OBJECT-ID, STORAGE-ID, NEW-PARENT-ID. Calls `LIBMTP_Move_Object(device, object_id, storage_id, new_parent_id)`. Returns `t` on success. On failure, signals `file-error` with a message containing "MoveObject failed" so the dispatch layer can catch the error and fall through to rename or copy+delete.
 
 This error message contract is critical for the three-tier rename in TASK-030.
 
@@ -61,7 +61,7 @@ Full lifecycle test: mkdir -> verify present -> delete -> verify gone.
 
 ## Risks / Trade-offs
 
-**MoveObject unsupported on many devices** -> The error message contract ("MoveObject not supported") allows the dispatch layer to fall back gracefully. Integration tests that exercise move may fail on devices that don't support it, which is expected and documented.
+**MoveObject unsupported on many devices** -> The error message contract ("MoveObject failed") allows the dispatch layer to fall back gracefully. Integration tests that exercise move may fail on devices that don't support it, which is expected and documented.
 
 **LIBMTP_Set_Folder_Name requires folder tree traversal** -> Must call `LIBMTP_Get_Folder_List_For_Storage` and walk the tree to find the folder struct. This is O(n) in total folders but acceptable since rename is infrequent. Alternative of caching folder structs rejected as premature optimization.
 
