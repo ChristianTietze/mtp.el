@@ -8,11 +8,12 @@ mtp.el is an Emacs Lisp package providing MTP (Media Transfer Protocol) device a
 
 ## Architecture
 
-Three-layer design:
+Four-layer design:
 
 - **mtp.el** — Public API: interactive commands (`mtp-browse`, `mtp-list-devices`, `mtp-jump`, `mtp-menu`), customization group, device discovery, transient menu
 - **mtp-tramp.el** — Tramp integration: registers `"mtp"` method (when GVFS is not active), implements file operation handler alist following `tramp-adb.el` patterns. File name syntax: `/mtp:DEVICE:/path/on/device`
-- **mtp-backend.el** — Backend abstraction over `libmtp` CLI tools (`mtp-detect`, `mtp-getfile`, `mtp-sendfile`, `mtp-delfile`, `mtp-newfolder`) with optional FUSE fallback via `simple-mtpfs`
+- **mtp-backend.el** — Backend dispatch layer with dual backend support: dispatches operations to either the dynamic module or CLI tools based on `mtp-backend-type` (auto-detected at load time). CLI backend uses `libmtp` tools (`mtp-detect`, `mtp-getfile`, `mtp-sendfile`, `mtp-delfile`, `mtp-newfolder`)
+- **mtp-module.el** / **mtp-module.c** — Optional dynamic module: C code linking directly to `libmtp` for better performance, with an Elisp loader shim. Falls back gracefully to CLI when not compiled
 
 The key reference implementation is `tramp-adb.el` at `/opt/homebrew/Cellar/emacs-plus@30/30.2/share/emacs/30.2/lisp/net/tramp-adb.el`. All Tramp source is under that `net/` directory.
 
@@ -26,13 +27,16 @@ make compile        # byte-compile with byte-compile-error-on-warn
 make lint           # package-lint + checkdoc
 make test           # ERT batch tests (pattern: ^mtp-test-)
 make test-integ     # integration tests with real device (named daemon + emacsclient -e)
-make clean          # remove .elc files
+make module         # build C dynamic module (requires libmtp)
+make check-module   # verify compiled module loads and reports backend info
+make tools          # build tools/mtp-send helper binary
+make clean          # remove .elc files and compiled binaries
 ```
 
 Run a single test:
 
 ```sh
-emacs --batch --init-directory=dev -l ert -l test/mtp-test.el --eval '(ert-run-tests-batch-and-exit "^mtp-test-parse-detect")'
+emacs --batch --init-directory=dev -l ert -l test/test-helper.el -l test/mtp-test.el --eval '(ert-run-tests-batch-and-exit "^mtp-test-parse-detect")'
 ```
 
 After each task, run `make all`. All three (compile + lint + test) must pass before proceeding.
