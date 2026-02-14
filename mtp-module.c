@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <assert.h>
 
 int plugin_is_GPL_compatible;
 
@@ -514,6 +515,8 @@ Fmtp_module_resolve_path(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
   env->copy_string_contents(env, args[2], NULL, &path_size);
   char *path = malloc(path_size);
   env->copy_string_contents(env, args[2], path, &path_size);
+
+  assert(path[0] == '/');
 
   if (strcmp(path, "/") == 0) {
     free(path);

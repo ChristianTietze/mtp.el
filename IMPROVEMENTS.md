@@ -10,8 +10,6 @@ Collected during module track (Phase 7) implementation.
 
 ## Nice to Have
 
-- **Path edge cases**: resolve-path doesn't explicitly handle double slashes ("//"), trailing slashes, or relative paths. Should be hardened if real-world paths include these. (TASK-027)
-
 - **Storage ID zero behavior**: DA-10 notes `storage_id=0` may not work on all devices. No test validates multi-storage behavior. Should be documented as a known limitation or tested with multi-storage devices. (TASK-027)
 
 - **Move error message convention**: Spec requires message contains "MoveObject". Design uses "MoveObject not supported" and "MoveObject failed" — both contain "MoveObject" so callers can match. Should be consistent across implementations. (TASK-029)

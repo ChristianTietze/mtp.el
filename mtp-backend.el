@@ -717,6 +717,8 @@ PATH is the absolute path string to resolve.
 STORAGE-ID is the storage area identifier.
 VEC is optional Tramp connection vector (for logging).
 Returns object-id in module mode, nil in CLI mode."
+  (unless (string-prefix-p "/" path)
+    (error "MTP resolve-path: expected absolute path, got %S" path))
   (pcase mtp-backend-type
     ('module
      (mtp-backend--dispatch-log vec "resolve-path" 'module path storage-id)
