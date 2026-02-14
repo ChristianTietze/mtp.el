@@ -7,7 +7,7 @@ EMACS_INCLUDE ?= $(shell $(EMACS) --batch --eval '(princ (catch '"'"'found (doli
 SRCS     := mtp.el mtp-tramp.el mtp-backend.el mtp-module.el
 TESTS    := test/mtp-test.el
 
-.PHONY: all compile lint test test-integ tools module check-module clean
+.PHONY: all compile lint test test-module test-integ tools module check-module clean
 
 all: compile lint test
 
@@ -40,6 +40,14 @@ test:
 	  -l mtp-backend.el -l mtp-tramp.el -l mtp.el \
 	  -l $(TESTS) \
 	  --eval '(ert-run-tests-batch-and-exit "^mtp-test-")'
+
+test-module:
+	$(BATCH) -l ert \
+	  --eval '(add-to-list '"'"'load-path ".")' \
+	  -l test/test-helper.el \
+	  -l mtp-backend.el -l mtp-tramp.el -l mtp.el \
+	  -l $(TESTS) \
+	  --eval '(ert-run-tests-batch-and-exit "^mtp-test-module-")'
 
 test-integ:
 	sh test/test-integ.sh

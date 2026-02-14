@@ -10,8 +10,6 @@ Collected during module track (Phase 7) implementation.
 
 ## Nice to Have
 
-- **Module tests always skip in `make test`**: All TASK-026 ERT tests use `skip-unless (featurep 'mtp-module)` but `make test` doesn't load the compiled module. Consider adding a `make test-module` target or loading the module in test setup when available. (TASK-026)
-
 - **Path edge cases**: resolve-path doesn't explicitly handle double slashes ("//"), trailing slashes, or relative paths. Should be hardened if real-world paths include these. (TASK-027)
 
 - **Storage ID zero behavior**: DA-10 notes `storage_id=0` may not work on all devices. No test validates multi-storage behavior. Should be documented as a known limitation or tested with multi-storage devices. (TASK-027)
