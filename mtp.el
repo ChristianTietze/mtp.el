@@ -134,16 +134,19 @@ Can be a device name, serial number, or nil."
 Applied when the dynamic module loads via `with-eval-after-load',
 or immediately when set via `customize-variable' if already loaded.
 
-Levels (combine with bitwise OR):
-  0 (0x00) - No debug output (default)
-  1 (0x01) - PTP protocol commands and responses
-  2 (0x02) - Playlist operations
-  4 (0x04) - USB transport layer
-  8 (0x08) - USB data packet hex dumps
+Flags from libmtp.h (combine with bitwise OR):
+  LIBMTP_DEBUG_NONE  0x00 - No debug output (default)
+  LIBMTP_DEBUG_PTP   0x01 - PTP protocol commands and responses
+  LIBMTP_DEBUG_PLST  0x02 - Playlist operations
+  LIBMTP_DEBUG_USB   0x04 - USB transport layer
+  LIBMTP_DEBUG_DATA  0x08 - USB data packet hex dumps
+  LIBMTP_DEBUG_ALL   0xFF - All of the above
 
 Useful combinations:
-  1 - Day-to-day development (PTP command flow)
-  9 - Deep debugging (PTP + hex dumps)
+  1  (PTP)          - Day-to-day development
+  5  (PTP+USB)      - Transport debugging
+  9  (PTP+DATA)     - Deep debugging with hex dumps
+  15 (PTP+PLST+USB+DATA) - Everything except reserved bits
 
 Output goes to stderr, not `*Messages*'.  To capture it:
   Emacs 2>&1 | tee /tmp/mtp-debug.log
