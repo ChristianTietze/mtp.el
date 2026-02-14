@@ -1,18 +1,19 @@
-EMACS    ?= emacs
-INIT_DIR := --init-directory=$(CURDIR)/dev
-BATCH    := $(EMACS) $(INIT_DIR) --batch
+EMACS         ?= emacs
+INIT_DIR      := --init-directory=$(CURDIR)/dev
+BATCH         := $(EMACS) $(INIT_DIR) --batch
+MODULE_SUFFIX := $(shell $(BATCH) --eval '(princ module-file-suffix)')
 
-SRCS     := mtp.el mtp-tramp.el mtp-backend.el
+SRCS     := mtp.el mtp-tramp.el mtp-backend.el mtp-module.el
 TESTS    := test/mtp-test.el
 
-.PHONY: all compile lint test test-integ tools clean
+.PHONY: all compile lint test test-integ tools module check-module clean
 
 all: compile lint test
 
 compile:
 	$(BATCH) --eval '(setq byte-compile-error-on-warn t)' \
 	  --eval '(add-to-list '"'"'load-path ".")' \
-	  -f batch-byte-compile mtp-backend.el mtp-tramp.el mtp.el
+	  -f batch-byte-compile mtp-backend.el mtp-module.el mtp-tramp.el mtp.el
 
 lint: lint-package lint-checkdoc
 
@@ -28,7 +29,7 @@ lint-checkdoc:
 	              (lambda (_type _level msg &rest args) \
 	                (message \"%s\" (apply #'format-message msg args)) \
 	                (setq warning-count (1+ warning-count))))) \
-	      (dolist (f '(\"mtp.el\" \"mtp-tramp.el\" \"mtp-backend.el\")) \
+	      (dolist (f '(\"mtp.el\" \"mtp-tramp.el\" \"mtp-backend.el\" \"mtp-module.el\")) \
 	        (checkdoc-file f)) \
 	      (when (> warning-count 0) (kill-emacs 1)))))"
 
@@ -49,5 +50,20 @@ tools:
 	fi
 	$(CC) -Wall -Wextra -std=c99 $(shell pkg-config --cflags libmtp) -o tools/mtp-send tools/mtp-send.c $(shell pkg-config --libs libmtp)
 
+module:
+	@if ! pkg-config --exists libmtp; then \
+		echo "Skipping module build: libmtp not found"; \
+		exit 0; \
+	fi
+	$(CC) -shared -fpic -Wall -Wextra -I/opt/homebrew/Cellar/emacs-plus@30/30.2/include $(shell pkg-config --cflags libmtp) -o mtp-module$(MODULE_SUFFIX) mtp-module.c $(shell pkg-config --libs libmtp)
+	@echo "Module built: mtp-module$(MODULE_SUFFIX)"
+	@echo "Linked libmtp version: $$(pkg-config --modversion libmtp)"
+
+check-module:
+	$(BATCH) --eval "(progn \
+	  (add-to-list 'load-path \".\") \
+	  (require 'mtp-module) \
+	  (prin1 (mtp-module-backend-info)))"
+
 clean:
-	rm -f *.elc tools/mtp-send
+	rm -f *.elc tools/mtp-send mtp-module$(MODULE_SUFFIX)

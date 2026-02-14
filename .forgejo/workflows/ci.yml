@@ -36,3 +36,15 @@ jobs:
           git clone "${{ github.server_url }}/${{ github.repository }}.git" .
           && git checkout "${{ github.sha }}"
       - run: make test
+
+  module-compile:
+    runs-on: codeberg-tiny
+    container:
+      image: silex/emacs:30.2-ci
+    steps:
+      - run: apt-get update && apt-get install -y libmtp-dev pkg-config gcc
+      - run: >-
+          git clone "${{ github.server_url }}/${{ github.repository }}.git" .
+          && git checkout "${{ github.sha }}"
+      - run: make module
+      - run: make check-module
