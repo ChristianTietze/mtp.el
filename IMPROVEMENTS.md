@@ -4,10 +4,6 @@ Collected during module track (Phase 7) implementation.
 
 ## Nice to Have
 
-- **Compiler flag divergence**: Artifacts specify `-Wall -Wextra -Wpedantic` but SPEC.md Section 7.3 only shows `-Wall -Wextra`. Currently using `-Wall -Wextra` in Makefile. Consider adding `-Wpedantic` for stricter C11 compliance. (TASK-025)
-
-- **Explicit `-std=c11` flag**: SPEC.md Section 3 declares C11 but Makefile relies on compiler defaults. Consider adding `-std=c11` explicitly for portability across compiler versions. (TASK-025)
-
 - **Debug level defcustom wrapping**: `mtp-module-debug-level` is a raw C function (0-9 integer). Needs a `defcustom` with `:set` function in `mtp.el` eventually. (TASK-026)
 
 - **Module tests always skip in `make test`**: All TASK-026 ERT tests use `skip-unless (featurep 'mtp-module)` but `make test` doesn't load the compiled module. Consider adding a `make test-module` target or loading the module in test setup when available. (TASK-026)

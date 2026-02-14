@@ -60,7 +60,7 @@ module:
 		echo "Error: emacs-module.h not found. Install Emacs with module support or set EMACS_INCLUDE=/path/to/include"; \
 		exit 1; \
 	fi
-	$(CC) -shared -fpic -Wall -Wextra -I$(EMACS_INCLUDE) $(shell pkg-config --cflags libmtp) -o mtp-module$(MODULE_SUFFIX) mtp-module.c $(shell pkg-config --libs libmtp)
+	$(CC) -shared -fpic -std=c11 -Wall -Wextra -Wpedantic -I$(EMACS_INCLUDE) $(shell pkg-config --cflags libmtp) -o mtp-module$(MODULE_SUFFIX) mtp-module.c $(shell pkg-config --libs libmtp)
 	@echo "Module built: mtp-module$(MODULE_SUFFIX)"
 	@echo "Linked libmtp version: $$(pkg-config --modversion libmtp)"
 
