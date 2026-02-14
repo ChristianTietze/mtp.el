@@ -771,18 +771,6 @@ Fmtp_module_move(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data
   return env->intern(env, "t");
 }
 
-static void
-destroy_folder_tree(LIBMTP_folder_t *folder)
-{
-  if (!folder) return;
-
-  destroy_folder_tree(folder->sibling);
-  destroy_folder_tree(folder->child);
-
-  if (folder->name) free(folder->name);
-  free(folder);
-}
-
 static LIBMTP_folder_t*
 find_folder_by_id(LIBMTP_folder_t *folder, uint32_t target_id)
 {
@@ -843,14 +831,14 @@ Fmtp_module_rename(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
       emacs_value signal_symbol = env->intern(env, "file-error");
       emacs_value error_string = env->make_string(env, error_msg, strlen(error_msg));
       env->non_local_exit_signal(env, signal_symbol, error_string);
-      destroy_folder_tree(folders);
+      LIBMTP_destroy_folder_t(folders);
       free(new_name);
       return env->intern(env, "nil");
     }
 
     ret = LIBMTP_Set_Folder_Name(handle->device, target_folder, new_name);
 
-    destroy_folder_tree(folders);
+    LIBMTP_destroy_folder_t(folders);
   } else {
     LIBMTP_file_t *file = LIBMTP_Get_Filemetadata(handle->device, object_id);
 
