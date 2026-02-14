@@ -7,3 +7,4 @@
 tools/mtp-send
 make_output.log
 update_handlers.sh
+test/devices/
