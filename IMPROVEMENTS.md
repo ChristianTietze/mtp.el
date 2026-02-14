@@ -2,6 +2,12 @@
 
 Collected during module track (Phase 7) implementation.
 
+## Critical
+
+- **No Tramp file-property caching in module handlers**: DD-12 says "module: no custom caching, Tramp file properties provide session cache" but the implementation uses zero `tramp-set-file-property`/`tramp-get-file-property` calls. Every `file-exists-p`, `file-attributes`, `directory-files-and-attributes` call does a full `mtp-backend-resolve-path` + `mtp-backend-list-dir` round-trip to libmtp. Dired listing a 50-file directory could mean 150+ libmtp round-trips instead of ~1. (TASK-031)
+
+- **`signal_mtp_error` signals `file-error` with a string, not a list**: Emacs convention for `file-error` is `(signal 'file-error (list "message" ...))` but the C code passes a bare string via `env->non_local_exit_signal`. `(should-error ... :type 'file-error)` catches it, but `file-error-message` and Tramp's error handling may not extract the message correctly. The data arg should be wrapped in a list. (TASK-025)
+
 ## Nice to Have
 
 - **Debug level defcustom wrapping**: `mtp-module-debug-level` is a raw C function (0-9 integer). Needs a `defcustom` with `:set` function in `mtp.el` eventually. (TASK-026)
