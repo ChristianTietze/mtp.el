@@ -2,6 +2,8 @@
 *.dylib
 *.so
 /dev/elpa/
+/dev/eln-cache/
+/dev/transient/
 tools/mtp-send
 make_output.log
 update_handlers.sh
