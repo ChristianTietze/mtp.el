@@ -7,7 +7,7 @@ EMACS_INCLUDE ?= $(shell $(EMACS) --batch --eval '(princ (catch '"'"'found (doli
 SRCS     := mtp.el mtp-tramp.el mtp-backend.el mtp-module.el
 TESTS    := test/mtp-test.el
 
-.PHONY: all compile lint test test-module test-integ tools module check-module clean
+.PHONY: all compile lint test test-module test-integ tools module check-module interactive clean
 
 all: compile lint test
 
@@ -77,6 +77,16 @@ check-module:
 	  (add-to-list 'load-path \".\") \
 	  (require 'mtp-module) \
 	  (prin1 (mtp-module-backend-info)))"
+
+DAEMON_NAME := mtp-dev
+
+interactive:
+	@echo "Server name: $(DAEMON_NAME)"
+	@echo "Stop with:    emacsclient -s $(DAEMON_NAME) -e '(kill-emacs)'"
+	$(EMACS) $(INIT_DIR) \
+	  --eval '(add-to-list '"'"'load-path ".")' \
+	  --eval '(setq server-name "$(DAEMON_NAME)")' \
+	  -f server-start
 
 clean:
 	rm -f *.elc tools/mtp-send mtp-module$(MODULE_SUFFIX)

@@ -156,45 +156,80 @@ Fmtp_module_detect(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
 
   for (int i = 0; i < numdevs; i++) {
     LIBMTP_raw_device_t *raw = &raw_devices[i];
-    emacs_value plist_args[14];
+    emacs_value plist_args[22];
 
-    plist_args[0] = env->intern(env, ":manufacturer");
     const char *mfr = raw->device_entry.vendor ? raw->device_entry.vendor : "Unknown";
-    plist_args[1] = env->make_string(env, mfr, strlen(mfr));
-
-    plist_args[2] = env->intern(env, ":model");
     const char *mdl = raw->device_entry.product ? raw->device_entry.product : "Unknown";
-    plist_args[3] = env->make_string(env, mdl, strlen(mdl));
-
-    plist_args[4] = env->intern(env, ":serial");
     const char *ser = "0";
+    char *mfr_str = NULL;
+    char *mdl_str = NULL;
     char *serial_str = NULL;
+    uint32_t storage_id = 0;
+    uint64_t storage_total = 0;
+    uint64_t storage_free = 0;
     LIBMTP_mtpdevice_t *temp_device = LIBMTP_Open_Raw_Device_Uncached(raw);
     if (temp_device) {
+      mfr_str = LIBMTP_Get_Manufacturername(temp_device);
+      if (mfr_str && mfr_str[0])
+        mfr = mfr_str;
+      mdl_str = LIBMTP_Get_Modelname(temp_device);
+      if (mdl_str && mdl_str[0])
+        mdl = mdl_str;
       serial_str = LIBMTP_Get_Serialnumber(temp_device);
-      if (serial_str) {
+      if (serial_str)
         ser = serial_str;
+      if (LIBMTP_Get_Storage(temp_device, 0) == 0 && temp_device->storage) {
+        storage_id = temp_device->storage->id;
+        storage_total = temp_device->storage->MaxCapacity;
+        storage_free = temp_device->storage->FreeSpaceInBytes;
       }
       LIBMTP_Release_Device(temp_device);
     }
-    plist_args[5] = env->make_string(env, ser, strlen(ser));
-    if (serial_str) {
-      free(serial_str);
+
+    char name_buf[512];
+    strncpy(name_buf, mdl, sizeof(name_buf) - 1);
+    name_buf[sizeof(name_buf) - 1] = '\0';
+    for (char *p = name_buf; *p; p++) {
+      if (*p == ' ') *p = '_';
     }
 
-    plist_args[6] = env->intern(env, ":bus");
-    plist_args[7] = env->make_integer(env, raw->bus_location);
+    plist_args[0] = env->intern(env, ":manufacturer");
+    plist_args[1] = env->make_string(env, mfr, strlen(mfr));
 
-    plist_args[8] = env->intern(env, ":devnum");
-    plist_args[9] = env->make_integer(env, raw->devnum);
+    plist_args[2] = env->intern(env, ":model");
+    plist_args[3] = env->make_string(env, mdl, strlen(mdl));
 
-    plist_args[10] = env->intern(env, ":vendor-id");
-    plist_args[11] = env->make_integer(env, raw->device_entry.vendor_id);
+    plist_args[4] = env->intern(env, ":name");
+    plist_args[5] = env->make_string(env, name_buf, strlen(name_buf));
 
-    plist_args[12] = env->intern(env, ":product-id");
-    plist_args[13] = env->make_integer(env, raw->device_entry.product_id);
+    plist_args[6] = env->intern(env, ":serial");
+    plist_args[7] = env->make_string(env, ser, strlen(ser));
+    free(mfr_str);
+    free(mdl_str);
+    free(serial_str);
 
-    device_plists[i] = env->funcall(env, list_func, 14, plist_args);
+    plist_args[8] = env->intern(env, ":bus");
+    plist_args[9] = env->make_integer(env, raw->bus_location);
+
+    plist_args[10] = env->intern(env, ":devnum");
+    plist_args[11] = env->make_integer(env, raw->devnum);
+
+    plist_args[12] = env->intern(env, ":storage-id");
+    plist_args[13] = env->make_integer(env, storage_id);
+
+    plist_args[14] = env->intern(env, ":storage-total");
+    plist_args[15] = env->make_integer(env, storage_total);
+
+    plist_args[16] = env->intern(env, ":storage-free");
+    plist_args[17] = env->make_integer(env, storage_free);
+
+    plist_args[18] = env->intern(env, ":vendor-id");
+    plist_args[19] = env->make_integer(env, raw->device_entry.vendor_id);
+
+    plist_args[20] = env->intern(env, ":product-id");
+    plist_args[21] = env->make_integer(env, raw->device_entry.product_id);
+
+    device_plists[i] = env->funcall(env, list_func, 22, plist_args);
   }
 
   emacs_value result = env->funcall(env, list_func, numdevs, device_plists);
