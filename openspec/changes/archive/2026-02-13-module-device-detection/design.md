@@ -9,10 +9,10 @@ libmtp's C API provides `LIBMTP_Detect_Raw_Devices` for enumeration, `LIBMTP_Ope
 ## Goals / Non-Goals
 
 **Goals:**
-- Expose device detection that returns the same information as the CLI backend (manufacturer, model, serial, bus, devnum, vendor-id, product-id)
+- Expose device detection returning raw libmtp fields (manufacturer, model, serial, bus, devnum, vendor-id, product-id) — a subset of the CLI backend's enriched plist which also includes storage-id, storage-total, storage-free
 - Provide open/close lifecycle with `user-ptr` handles and GC finalizers for safe resource cleanup
 - Enable handle validity checking so the Tramp layer can detect stale connections
-- Enumerate storage volumes on open devices for storage-id resolution
+- Enumerate storage volumes on open devices for storage-id resolution via separate `mtp-module-storage-info` call
 - Allow debug level control for troubleshooting USB/MTP issues
 
 **Non-Goals:**

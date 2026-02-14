@@ -4,7 +4,7 @@ The dynamic module scaffolding (TASK-025) established a compiled C module that l
 
 ## What Changes
 
-- Add `mtp-module-detect` to enumerate raw MTP devices via `LIBMTP_Detect_Raw_Devices`, returning a list of plists with `:manufacturer`, `:model`, `:serial`, `:bus`, `:devnum`, `:vendor-id`, `:product-id`
+- Add `mtp-module-detect` to enumerate raw MTP devices via `LIBMTP_Detect_Raw_Devices`, returning a list of plists with `:manufacturer`, `:model`, `:serial`, `:bus`, `:devnum`, `:vendor-id`, `:product-id` (raw libmtp fields, a subset of the CLI backend's enriched plist which also includes storage-id, storage-total, storage-free)
 - Add `mtp-module-open` taking bus/devnum integers, finding the matching raw device, calling `LIBMTP_Open_Raw_Device_Uncached`, and returning a `user-ptr` with a GC finalizer that releases the device
 - Add `mtp-module-close` to explicitly release a device handle (safe to call multiple times)
 - Add `mtp-module-handle-alive-p` to check whether a handle's internal pointer is non-null

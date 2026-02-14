@@ -8,6 +8,8 @@ Define the interface and behavior for the dynamic module's device detection, lif
 
 The function `mtp-module-detect` SHALL call `LIBMTP_Detect_Raw_Devices` and return a list of plists. Each plist SHALL contain keys `:manufacturer`, `:model`, `:serial`, `:bus`, `:devnum`, `:vendor-id`, `:product-id`. No required field SHALL be nil. When no devices are connected, the function SHALL return nil.
 
+This is a subset of the CLI backend's device plist (from `mtp-backend-detect-cli`), which also includes `:storage-id`, `:storage-total`, and `:storage-free`. For the module backend, storage information is obtained separately via `mtp-module-storage-info`.
+
 #### Scenario: Detect returns structurally valid plists
 
 - **WHEN** `(mtp-module-detect)` is called and devices are present

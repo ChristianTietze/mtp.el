@@ -11,9 +11,3 @@ Collected during module track (Phase 7) implementation.
 - **Virtual storage directories**: The current multi-storage approach merges all storages into a flat namespace (storage_id=0 for reads, parent's storage-id for writes). GVFS, Windows Explorer, and Android File Transfer instead show separate top-level virtual directories per storage (e.g., "Internal Storage/", "SD Card/") using storage descriptions from `LIBMTP_Get_Storage()`. This avoids potential name collisions across storages and matches user expectations on multi-storage Android devices. Would require synthesizing virtual directory entries at the root level and routing operations by storage prefix. (TASK-027)
 
 - **Move error message convention**: Spec requires message contains "MoveObject". Design uses "MoveObject not supported" and "MoveObject failed" — both contain "MoveObject" so callers can match. Should be consistent across implementations. (TASK-029)
-
-## Documentation
-
-- **`defalias` terminology in tasks.md**: The OpenSpec task description says "register via defalias" which could be confused with Elisp `defalias`. In practice the C code uses `env->funcall(env, intern("defalias"), ...)` which is correct but the documentation could be clearer. (TASK-025)
-
-- **Device plist documentation gap**: Artifacts could better clarify that `mtp-module-detect` returns raw libmtp fields (`:manufacturer`, `:model`, `:serial`, `:bus`, `:devnum`, `:vendor-id`, `:product-id`) which is a subset of the enriched CLI plist (which also has `:storage-id`, `:storage-total`, `:storage-free`). Storage info comes from a separate `mtp-module-storage-info` call. (TASK-026)

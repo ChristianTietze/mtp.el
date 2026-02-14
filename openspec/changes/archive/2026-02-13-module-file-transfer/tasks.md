@@ -6,12 +6,12 @@
 ## 2. Get File
 
 - [x] 2.1 Implement `Fmtp_module_get_file` C function: validate handle, extract object-id and local-path args, call LIBMTP_Get_File_To_File, return local-path string on success, call signal_mtp_error with object-id on failure
-- [x] 2.2 Register `mtp-module-get-file` via defalias in emacs_module_init with min/max args 3/3 and docstring
+- [x] 2.2 Register `mtp-module-get-file` in emacs_module_init by calling `defalias` via `env->funcall` with min/max args 3/3 and docstring
 
 ## 3. Send File
 
 - [x] 3.1 Implement `Fmtp_module_send_file` C function: validate handle, extract local-path/parent-id/storage-id/filename args, stat() local file (signal file-error on failure), allocate LIBMTP_file_t via LIBMTP_new_file_t, set filename/filesize/filetype/parent_id/storage_id, call LIBMTP_Send_File_From_File, return item_id on success, call signal_mtp_error with parent-id on failure, free metadata struct in all paths
-- [x] 3.2 Register `mtp-module-send-file` via defalias in emacs_module_init with min/max args 5/5 and docstring
+- [x] 3.2 Register `mtp-module-send-file` in emacs_module_init by calling `defalias` via `env->funcall` with min/max args 5/5 and docstring
 
 ## 4. Integration Tests
 

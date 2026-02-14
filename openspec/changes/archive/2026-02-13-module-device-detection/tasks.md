@@ -4,7 +4,7 @@
 
 ## 2. Device Detection
 
-- [x] 2.1 Implement `Fmtp_module_detect`: call `LIBMTP_Detect_Raw_Devices`, iterate raw devices to build a list of plists with `:manufacturer`, `:model`, `:serial`, `:bus`, `:devnum`, `:vendor-id`, `:product-id`, free the raw device array, register via `defalias`
+- [x] 2.1 Implement `Fmtp_module_detect`: call `LIBMTP_Detect_Raw_Devices`, iterate raw devices to build a list of plists with `:manufacturer`, `:model`, `:serial`, `:bus`, `:devnum`, `:vendor-id`, `:product-id`, free the raw device array
 
 ## 3. Device Open/Close Lifecycle
 
@@ -22,7 +22,7 @@
 
 ## 6. Module Registration
 
-- [x] 6.1 Register all 6 new functions via `defalias` in `emacs_module_init`, update function count and add docstrings
+- [x] 6.1 Register all 6 new functions in `emacs_module_init` by calling `defalias` via `env->funcall`, update function count and add docstrings
 
 ## 7. ERT Tests
 

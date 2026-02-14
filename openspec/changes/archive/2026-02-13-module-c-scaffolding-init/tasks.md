@@ -4,7 +4,7 @@
 - [x] 1.2 Implement `Fmtp_module_init` — calls `LIBMTP_Init()`, returns `t`
 - [x] 1.3 Implement `Fmtp_module_version` — returns `LIBMTP_VERSION_STRING` as Emacs string
 - [x] 1.4 Implement `Fmtp_module_backend_info` — builds and returns plist `(:libmtp-version STRING :module-api-version 1)`
-- [x] 1.5 Implement `emacs_module_init` — check module API compatibility, register all three functions via `defalias`, call `(provide 'mtp-module)`
+- [x] 1.5 Implement `emacs_module_init` — check module API compatibility, register all three functions by calling Emacs's `defalias` via `env->funcall`, call `(provide 'mtp-module)`
 
 ## 2. Build Infrastructure
 
