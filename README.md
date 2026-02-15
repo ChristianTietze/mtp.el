@@ -170,6 +170,7 @@ For contributors validating real-device Linux behavior (USB passthrough +
 terminal Emacs), see:
 
 - [docs/linux-qemu-usb-recipe.md](docs/linux-qemu-usb-recipe.md)
+- [dev/vm/README.md](dev/vm/README.md)
 
 ## License
 

@@ -140,3 +140,5 @@ eval:
 
 clean:
 	rm -f lisp/*.elc tools/mtp-send lisp/mtp-module$(MODULE_SUFFIX)
+
+include vm/Makefile
