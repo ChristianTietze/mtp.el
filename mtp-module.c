@@ -77,6 +77,45 @@ validate_alive_handle(emacs_env *env, emacs_value handle_arg)
   return handle;
 }
 
+static LIBMTP_folder_t*
+find_folder_by_id(LIBMTP_folder_t *folder, uint32_t target_id)
+{
+  if (!folder) return NULL;
+
+  if (folder->folder_id == target_id) {
+    return folder;
+  }
+
+  LIBMTP_folder_t *found = find_folder_by_id(folder->child, target_id);
+  if (found) return found;
+
+  return find_folder_by_id(folder->sibling, target_id);
+}
+
+static void
+collect_folder_ids(LIBMTP_folder_t *folder, uint32_t **ids, size_t *count, size_t *capacity)
+{
+  if (!folder) return;
+
+  if (*count >= *capacity) {
+    *capacity *= 2;
+    *ids = realloc(*ids, *capacity * sizeof(uint32_t));
+  }
+  (*ids)[(*count)++] = folder->folder_id;
+
+  collect_folder_ids(folder->child, ids, count, capacity);
+  collect_folder_ids(folder->sibling, ids, count, capacity);
+}
+
+static int
+id_in_set(uint32_t id, uint32_t *ids, size_t count)
+{
+  for (size_t i = 0; i < count; i++) {
+    if (ids[i] == id) return 1;
+  }
+  return 0;
+}
+
 static void
 signal_mtp_error(emacs_env *env, LIBMTP_mtpdevice_t *device, const char *context, uint32_t id)
 {
@@ -438,9 +477,19 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
   uint32_t storage_id = (uint32_t)env->extract_integer(env, args[1]);
   uint32_t parent_id = (uint32_t)env->extract_integer(env, args[2]);
 
+  LIBMTP_folder_t *all_folders = LIBMTP_Get_Folder_List(handle->device);
+  size_t fid_cap = 64, fid_cnt = 0;
+  uint32_t *fids = NULL;
+  if (all_folders) {
+    fids = malloc(fid_cap * sizeof(uint32_t));
+    collect_folder_ids(all_folders, &fids, &fid_cnt, &fid_cap);
+    LIBMTP_destroy_folder_t(all_folders);
+  }
+
   LIBMTP_file_t *files = LIBMTP_Get_Files_And_Folders(handle->device, storage_id, parent_id);
 
   if (!files) {
+    free(fids);
     return env->intern(env, "nil");
   }
 
@@ -455,6 +504,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
       emacs_value *new_array = realloc(result_array, capacity * sizeof(emacs_value));
       if (!new_array) {
         free(result_array);
+        free(fids);
         while (current) {
           LIBMTP_file_t *next = current->next;
           LIBMTP_destroy_file_t(current);
@@ -466,9 +516,15 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
       result_array = new_array;
     }
 
+    if (fids && current->filetype != LIBMTP_FILETYPE_FOLDER
+        && id_in_set(current->item_id, fids, fid_cnt)) {
+      current->filetype = LIBMTP_FILETYPE_FOLDER;
+    }
+
     emacs_value plist = make_file_plist(env, current);
     if (env->non_local_exit_check(env) != emacs_funcall_exit_return) {
       free(result_array);
+      free(fids);
       while (current) {
         LIBMTP_file_t *next = current->next;
         LIBMTP_destroy_file_t(current);
@@ -484,6 +540,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
     current = next;
   }
 
+  free(fids);
   emacs_value list_func = env->intern(env, "list");
   emacs_value result = env->funcall(env, list_func, count, result_array);
   free(result_array);
@@ -798,19 +855,45 @@ Fmtp_module_move(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data
   return env->intern(env, "t");
 }
 
-static LIBMTP_folder_t*
-find_folder_by_id(LIBMTP_folder_t *folder, uint32_t target_id)
+static emacs_value
+Fmtp_module_folder_ids(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data)
 {
-  if (!folder) return NULL;
+  (void)data;
+  (void)nargs;
 
-  if (folder->folder_id == target_id) {
-    return folder;
+  mtp_device_handle *handle = validate_alive_handle(env, args[0]);
+  if (!handle) {
+    return env->intern(env, "nil");
   }
 
-  LIBMTP_folder_t *found = find_folder_by_id(folder->child, target_id);
-  if (found) return found;
+  LIBMTP_folder_t *folders = LIBMTP_Get_Folder_List(handle->device);
+  if (!folders) {
+    return env->intern(env, "nil");
+  }
 
-  return find_folder_by_id(folder->sibling, target_id);
+  size_t capacity = 64;
+  size_t count = 0;
+  uint32_t *ids = malloc(capacity * sizeof(uint32_t));
+
+  collect_folder_ids(folders, &ids, &count, &capacity);
+  LIBMTP_destroy_folder_t(folders);
+
+  if (count == 0) {
+    free(ids);
+    return env->intern(env, "nil");
+  }
+
+  emacs_value *vals = malloc(count * sizeof(emacs_value));
+  for (size_t i = 0; i < count; i++) {
+    vals[i] = env->make_integer(env, ids[i]);
+  }
+
+  emacs_value list_func = env->intern(env, "list");
+  emacs_value result = env->funcall(env, list_func, count, vals);
+
+  free(ids);
+  free(vals);
+  return result;
 }
 
 static emacs_value
@@ -971,6 +1054,10 @@ emacs_module_init(struct emacs_runtime *ert)
 
   args[0] = env->intern(env, "mtp-module-rename");
   args[1] = env->make_function(env, 4, 4, Fmtp_module_rename, "Rename OBJECT-ID to NEW-NAME on HANDLE. IS-DIR non-nil for folders. Returns t on success or signals file-error.", NULL);
+  env->funcall(env, defalias, 2, args);
+
+  args[0] = env->intern(env, "mtp-module-folder-ids");
+  args[1] = env->make_function(env, 1, 1, Fmtp_module_folder_ids, "Return list of all folder object IDs from HANDLE's folder tree.", NULL);
   env->funcall(env, defalias, 2, args);
 
   emacs_value provide = env->intern(env, "provide");
