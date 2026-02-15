@@ -28,6 +28,9 @@ DESTINATION can be a buffer or a list (BUFFER STDERR-FILE)."
   (when (listp destination)
     (cadr destination)))
 
+(with-eval-after-load 'mtp-backend
+  (setq mtp-backend-type 'cli))
+
 (provide 'test-helper)
 
 ;;; test-helper.el ends here

@@ -3131,7 +3131,7 @@
         (delete-file temp-file-path)))))
 
 (ert-deftest mtp-test-module-detect-structure ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (dolist (device devices)
@@ -3151,7 +3151,7 @@
         (should (integerp (plist-get device :product-id)))))))
 
 (ert-deftest mtp-test-module-open-nonexistent-device ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (should-error (mtp-module-open 255 255) :type 'file-error)
   (condition-case err
       (mtp-module-open 255 255)
@@ -3161,7 +3161,7 @@
                    (string-match-p "bus" msg)))))))
 
 (ert-deftest mtp-test-module-handle-alive-after-close ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3173,7 +3173,7 @@
         (should-not (mtp-module-handle-alive-p handle))))))
 
 (ert-deftest mtp-test-module-handle-alive-after-gc ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3186,7 +3186,7 @@
         (sleep-for 0.1)))))
 
 (ert-deftest mtp-test-module-detect-cli-match ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (skip-unless (executable-find "mtp-detect"))
   (let ((module-devices (mtp-module-detect))
         (cli-devices (mtp-backend-detect "mtp-detect")))
@@ -3201,7 +3201,7 @@
                      (plist-get cli-device :serial))))))
 
 (ert-deftest mtp-test-module-list-dir-schema ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3232,7 +3232,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-list-dir-empty ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3247,7 +3247,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-list-dir-dead-handle ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3258,7 +3258,7 @@
         (should-error (mtp-module-list-dir handle 0 0) :type 'file-error)))))
 
 (ert-deftest mtp-test-module-list-dir-cli-cross-verify ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (skip-unless (executable-find "mtp-files"))
   (let ((devices (mtp-module-detect)))
     (skip-unless devices)
@@ -3284,7 +3284,7 @@
         (mtp-module-close handle)))))
 
 (ert-deftest mtp-test-module-resolve-path-root-nil ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3371,7 +3371,7 @@
         (should (equal 5590425600 (nth 2 result)))))))
 
 (ert-deftest mtp-test-module-resolve-path-roundtrip ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3392,7 +3392,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-resolve-path-nonexistent ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3407,7 +3407,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-resolve-path-dead-handle ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3418,7 +3418,7 @@
         (should-error (mtp-module-resolve-path handle 0 "/anything") :type 'file-error)))))
 
 (ert-deftest mtp-test-module-get-metadata-valid ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3451,7 +3451,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-get-metadata-nonexistent ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3463,7 +3463,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-get-metadata-dead-handle ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3474,7 +3474,7 @@
         (should-error (mtp-module-get-metadata handle 1) :type 'file-error)))))
 
 (ert-deftest mtp-test-module-file-transfer-sha256-round-trip ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3505,7 +3505,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-send-file-metadata-verification ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3532,7 +3532,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-zero-byte-file-round-trip ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3561,7 +3561,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-get-file-error-bogus-object-id ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3582,7 +3582,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-send-file-error-bogus-parent-id ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3609,7 +3609,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-delete ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3638,7 +3638,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-mkdir ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3665,7 +3665,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-rename ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3694,7 +3694,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-move ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))
@@ -3738,7 +3738,7 @@
           (mtp-module-close handle))))))
 
 (ert-deftest mtp-test-module-lifecycle ()
-  (skip-unless (featurep 'mtp-module))
+  (skip-unless (fboundp 'mtp-module-backend-info))
   (let ((devices (mtp-module-detect)))
     (when devices
       (let* ((device (car devices))

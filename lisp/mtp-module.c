@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <emacs-module.h>
 #include <libmtp.h>
 #include <string.h>

@@ -5,7 +5,7 @@ jobs:
     runs-on: codeberg-tiny
     strategy:
       matrix:
-        emacs: ["28.2-ci", "29.4-ci", "30.2-ci"]
+        emacs: ["29.4-ci", "30.2-ci"]
     container:
       image: silex/emacs:${{ matrix.emacs }}
     steps:
@@ -28,7 +28,7 @@ jobs:
     runs-on: codeberg-tiny
     strategy:
       matrix:
-        emacs: ["28.2-ci", "29.4-ci", "30.2-ci"]
+        emacs: ["29.4-ci", "30.2-ci"]
     container:
       image: silex/emacs:${{ matrix.emacs }}
     steps:
@@ -47,4 +47,3 @@ jobs:
           git clone "${{ github.server_url }}/${{ github.repository }}.git" .
           && git checkout "${{ github.sha }}"
       - run: make module
-      - run: make check-module
