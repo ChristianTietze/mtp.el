@@ -5,7 +5,7 @@
 (setq inhibit-startup-message t)
 
 (add-to-list 'load-path
-             (expand-file-name ".." user-emacs-directory))
+             (expand-file-name "../lisp" user-emacs-directory))
 
 (require 'mtp)
 

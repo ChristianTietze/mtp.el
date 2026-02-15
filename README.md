@@ -24,7 +24,7 @@ This provides the CLI tools (`mtp-detect`, `mtp-files`, `mtp-getfile`,
 Clone into your load path and add to your init file:
 
 ```elisp
-(add-to-list 'load-path "/path/to/mtp.el")
+(add-to-list 'load-path "/path/to/mtp.el/lisp")
 (require 'mtp)
 ```
 
@@ -32,7 +32,7 @@ Or with `use-package`:
 
 ```elisp
 (use-package mtp
-  :load-path "/path/to/mtp.el")
+  :load-path "/path/to/mtp.el/lisp")
 ```
 
 ## Quick Start
@@ -158,10 +158,18 @@ make compile    # byte-compile (warnings are errors)
 make lint       # package-lint + checkdoc
 make test       # ERT unit tests (143 tests)
 make test-integ # integration tests with a real device
+make test-integ-tmux # integration tests in a tmux session with log capture
 make clean      # remove .elc files
 ```
 
 Tested on Emacs 28.2, 29.4, and 30.2.
+
+## Linux USB E2E Recipe
+
+For contributors validating real-device Linux behavior (USB passthrough +
+terminal Emacs), see:
+
+- [docs/linux-qemu-usb-recipe.md](docs/linux-qemu-usb-recipe.md)
 
 ## License
 

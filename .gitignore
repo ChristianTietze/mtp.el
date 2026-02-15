@@ -5,7 +5,9 @@
 /dev/eln-cache/
 /dev/transient/
 tools/mtp-send
+tools/update_handlers.sh
 make_output.log
-update_handlers.sh
+dev/auto-save-list/
 test/devices/
 test/.run/
+.vm/

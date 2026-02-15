@@ -4,13 +4,13 @@ set -e
 EMACS="${EMACS:-emacs}"
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-if ! [ -f "$PROJECT_DIR/mtp-module.dylib" ] && ! [ -f "$PROJECT_DIR/mtp-module.so" ]; then
+if ! [ -f "$PROJECT_DIR/lisp/mtp-module.dylib" ] && ! [ -f "$PROJECT_DIR/lisp/mtp-module.so" ]; then
     echo "SKIP: mtp-module not compiled (run make module)"
     exit 0
 fi
 
 "$EMACS" --batch --init-directory="$PROJECT_DIR/dev" \
-    --eval "(add-to-list 'load-path \"$PROJECT_DIR\")" \
+    --eval "(add-to-list 'load-path \"$PROJECT_DIR/lisp\")" \
     --eval "(require 'mtp)" \
     --eval "
 (condition-case err

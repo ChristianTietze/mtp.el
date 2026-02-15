@@ -10,10 +10,10 @@ mtp.el is an Emacs Lisp package providing MTP (Media Transfer Protocol) device a
 
 Four-layer design:
 
-- **mtp.el** — Public API: interactive commands (`mtp-browse`, `mtp-list-devices`, `mtp-jump`, `mtp-menu`), customization group, device discovery, transient menu
-- **mtp-tramp.el** — Tramp integration: registers `"mtp"` method (when GVFS is not active), implements file operation handler alist following `tramp-adb.el` patterns. File name syntax: `/mtp:DEVICE:/path/on/device`
-- **mtp-backend.el** — Backend dispatch layer with dual backend support: dispatches operations to either the dynamic module or CLI tools based on `mtp-backend-type` (auto-detected at load time). CLI backend uses `libmtp` tools (`mtp-detect`, `mtp-getfile`, `mtp-sendfile`, `mtp-delfile`, `mtp-newfolder`)
-- **mtp-module.el** / **mtp-module.c** — Optional dynamic module: C code linking directly to `libmtp` for better performance, with an Elisp loader shim. Falls back gracefully to CLI when not compiled
+- **lisp/mtp.el** — Public API: interactive commands (`mtp-browse`, `mtp-list-devices`, `mtp-jump`, `mtp-menu`), customization group, device discovery, transient menu
+- **lisp/mtp-tramp.el** — Tramp integration: registers `"mtp"` method (when GVFS is not active), implements file operation handler alist following `tramp-adb.el` patterns. File name syntax: `/mtp:DEVICE:/path/on/device`
+- **lisp/mtp-backend.el** — Backend dispatch layer with dual backend support: dispatches operations to either the dynamic module or CLI tools based on `mtp-backend-type` (auto-detected at load time). CLI backend uses `libmtp` tools (`mtp-detect`, `mtp-getfile`, `mtp-sendfile`, `mtp-delfile`, `mtp-newfolder`)
+- **lisp/mtp-module.el** / **lisp/mtp-module.c** — Optional dynamic module: C code linking directly to `libmtp` for better performance, with an Elisp loader shim. Falls back gracefully to CLI when not compiled
 
 The key reference implementation is `tramp-adb.el` at `/opt/homebrew/Cellar/emacs-plus@30/30.2/share/emacs/30.2/lisp/net/tramp-adb.el`. All Tramp source is under that `net/` directory.
 
@@ -59,8 +59,8 @@ After each task, run `make all`. All three (compile + lint + test) must pass bef
 
 C dynamic modules cannot safely throw Elisp errors for all failure modes. Use a two-layer defense:
 
-- **Elisp layer** (mtp-backend.el): validate all inputs before calling C, signal `error` with a descriptive message. This is the user-facing boundary.
-- **C layer** (mtp-module.c): `assert()` the same preconditions as crash-on-bug guards for programming errors that should never be reachable from user input.
+- **Elisp layer** (lisp/mtp-backend.el): validate all inputs before calling C, signal `error` with a descriptive message. This is the user-facing boundary.
+- **C layer** (lisp/mtp-module.c): `assert()` the same preconditions as crash-on-bug guards for programming errors that should never be reachable from user input.
 
 Every `assert()` in C must have a corresponding defensive check on the Elisp side. Use `env->non_local_exit_signal()` for runtime errors from libmtp (device disconnected, object not found), not for precondition violations.
 

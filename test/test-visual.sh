@@ -24,7 +24,7 @@ cat > "$RUN_DIR/visual-init.el" <<ELISP
 (setq custom-file "$RUN_DIR/custom.el")
 (load custom-file t)
 (setq mtp-known-devices nil)
-(add-to-list 'load-path "$PROJECT_DIR")
+(add-to-list 'load-path "$PROJECT_DIR/lisp")
 (require 'mtp)
 
 (setq server-name "$DAEMON")

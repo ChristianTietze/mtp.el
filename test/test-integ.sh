@@ -22,7 +22,7 @@ echo "Starting daemon: $DAEMON"
     --eval "(setq custom-file \"$CUSTOM_FILE\")" \
     --eval "(load custom-file t)" \
     --eval "(setq mtp-known-devices nil)" \
-    --eval "(add-to-list 'load-path \"$PROJECT_DIR\")" \
+    --eval "(add-to-list 'load-path \"$PROJECT_DIR/lisp\")" \
     --eval "(add-to-list 'load-path \"$PROJECT_DIR/test\")" \
     --eval "(require 'mtp-integ)" \
     2>/dev/null
