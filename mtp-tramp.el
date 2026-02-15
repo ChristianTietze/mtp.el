@@ -196,12 +196,15 @@ or has no children."
     (file-equal-p . tramp-handle-file-equal-p)
     (file-executable-p . mtp-tramp-handle-file-executable-p)
     (file-exists-p . mtp-tramp-handle-file-exists-p)
+    (file-group-gid . tramp-handle-file-group-gid)
     (file-in-directory-p . tramp-handle-file-in-directory-p)
     (file-local-name . tramp-handle-file-local-name)
     (file-local-copy . mtp-tramp-handle-file-local-copy)
+    (file-locked-p . tramp-handle-file-locked-p)
     (file-modes . tramp-handle-file-modes)
     (file-name-all-completions . mtp-tramp-handle-file-name-all-completions)
     (file-name-as-directory . tramp-handle-file-name-as-directory)
+    (file-name-case-insensitive-p . tramp-handle-file-name-case-insensitive-p)
     (file-name-completion . tramp-handle-file-name-completion)
     (file-name-directory . tramp-handle-file-name-directory)
     (file-name-nondirectory . tramp-handle-file-name-nondirectory)
@@ -213,17 +216,20 @@ or has no children."
     (file-readable-p . mtp-tramp-handle-file-readable-p)
     (file-regular-p . tramp-handle-file-regular-p)
     (file-remote-p . tramp-handle-file-remote-p)
-    (file-selinux-context . ignore)
+    (file-selinux-context . tramp-handle-file-selinux-context)
     (file-symlink-p . tramp-handle-file-symlink-p)
     (file-system-info . mtp-tramp-handle-file-system-info)
     (file-truename . tramp-handle-file-truename)
+    (file-user-uid . tramp-handle-file-user-uid)
     (file-writable-p . mtp-tramp-handle-file-writable-p)
     (find-backup-file-name . tramp-handle-find-backup-file-name)
     (insert-directory . tramp-handle-insert-directory)
     (insert-file-contents . tramp-handle-insert-file-contents)
     (load . tramp-handle-load)
+    (lock-file . tramp-handle-lock-file)
     (make-auto-save-file-name . tramp-handle-make-auto-save-file-name)
     (make-directory . mtp-tramp-handle-make-directory)
+    (make-lock-file-name . tramp-handle-make-lock-file-name)
     (make-nearby-temp-file . tramp-handle-make-nearby-temp-file)
     (make-process . ignore)
     (make-symbolic-link . ignore)
@@ -238,7 +244,13 @@ or has no children."
     (start-file-process . ignore)
     (substitute-in-file-name . tramp-handle-substitute-in-file-name)
     (temporary-file-directory . tramp-handle-temporary-file-directory)
-    (unhandled-file-name-directory . tramp-handle-unhandled-file-name-directory)
+    (tramp-get-home-directory . ignore)
+    (tramp-get-remote-gid . mtp-tramp-handle-get-remote-gid)
+    (tramp-get-remote-groups . ignore)
+    (tramp-get-remote-uid . mtp-tramp-handle-get-remote-uid)
+    (tramp-set-file-uid-gid . ignore)
+    (unhandled-file-name-directory . ignore)
+    (unlock-file . tramp-handle-unlock-file)
     (vc-registered . ignore)
     (verify-visited-file-modtime . tramp-handle-verify-visited-file-modtime)
     (write-region . mtp-tramp-handle-write-region))
@@ -249,12 +261,20 @@ or has no children."
   (and-let* ((vec (tramp-ensure-dissected-file-name vec-or-filename))
              ((string= (tramp-file-name-method vec) mtp-tramp-method)))))
 
+(defvar mtp-tramp--handler-depth 0)
+
 (defun mtp-tramp-file-name-handler (operation &rest args)
   "Invoke the MTP handler for OPERATION.
 First arg specifies the OPERATION, second arg ARGS to pass to the OPERATION."
-  (if-let* ((fn (assoc operation mtp-tramp-file-name-handler-alist)))
-      (save-match-data (apply (cdr fn) args))
-    (tramp-run-real-handler operation args)))
+  (let ((mtp-tramp--handler-depth (1+ mtp-tramp--handler-depth)))
+    (when (= mtp-tramp--handler-depth 20)
+      (message "MTP handler depth %d: %S %S" mtp-tramp--handler-depth operation
+               (mapcar (lambda (a) (if (stringp a) a (type-of a))) args)))
+    (when (> mtp-tramp--handler-depth 50)
+      (error "MTP handler recursion at depth %d: %S" mtp-tramp--handler-depth operation))
+    (if-let* ((fn (assoc operation mtp-tramp-file-name-handler-alist)))
+        (save-match-data (apply (cdr fn) args))
+      (tramp-run-real-handler operation args))))
 
 (defun mtp-tramp--register-handler ()
   "Register the MTP file name handler."
@@ -581,21 +601,33 @@ Returns a list of object IDs sorted deepest-first."
         (push child-id descendants)))
     (nreverse descendants)))
 
+(defun mtp-tramp-handle-get-remote-uid (vec id-format)
+  "Return the uid for VEC in ID-FORMAT.
+ID-FORMAT valid values are `string' and `integer'."
+  (tramp-get-connection-property vec (format "uid-%s" id-format)))
+
+(defun mtp-tramp-handle-get-remote-gid (vec id-format)
+  "Return the gid for VEC in ID-FORMAT.
+ID-FORMAT valid values are `string' and `integer'."
+  (tramp-get-connection-property vec (format "gid-%s" id-format)))
+
 (defun mtp-tramp--normalize-path (path)
   "Normalize PATH by removing trailing slashes."
   (if (and (> (length path) 1) (string-suffix-p "/" path))
       (substring path 0 -1)
     path))
 
-(defun mtp-tramp--object-to-attributes (obj vec)
+(defun mtp-tramp--object-to-attributes (obj vec &optional id-format)
   "Convert MTP object plist OBJ to file attributes format.
 VEC is the Tramp file name vector.
+ID-FORMAT determines uid/gid type: `integer' for numeric, otherwise string.
 Returns an 11-element list as described by the `file-attributes' function."
   (let* ((type (plist-get obj :type))
          (size (plist-get obj :size))
          (mtime (plist-get obj :mtime))
-         (uid (mtp-tramp--get-cache vec "uid-string"))
-         (gid (mtp-tramp--get-cache vec "gid-string"))
+         (id-key (if (eq id-format 'integer) "integer" "string"))
+         (uid (mtp-tramp--get-cache vec (concat "uid-" id-key)))
+         (gid (mtp-tramp--get-cache vec (concat "gid-" id-key)))
          (obj-id (plist-get obj :id)))
     (list
      (if (eq type 'dir) t nil)
@@ -612,18 +644,26 @@ Returns an 11-element list as described by the `file-attributes' function."
      obj-id
      0)))
 
+(defun mtp-tramp--root-attributes (vec &optional id-format)
+  "Return file attributes for the MTP root directory.
+VEC is the Tramp file name vector.
+ID-FORMAT determines uid/gid type."
+  (let* ((id-key (if (eq id-format 'integer) "integer" "string"))
+         (uid (mtp-tramp--get-cache vec (concat "uid-" id-key)))
+         (gid (mtp-tramp--get-cache vec (concat "gid-" id-key))))
+    (list t 1 uid gid
+          tramp-time-dont-know tramp-time-dont-know tramp-time-dont-know
+          0 "drwxr-xr-x" 0 0)))
+
 (defun mtp-tramp-handle-file-attributes (filename &optional id-format)
   "Like `file-attributes' for Tramp MTP files.
 FILENAME is the file name to get attributes for.
-ID-FORMAT is currently ignored."
-  (ignore id-format)
+ID-FORMAT determines uid/gid type: `integer' for numeric, otherwise string."
   (with-parsed-tramp-file-name filename nil
     (mtp-tramp-maybe-open-connection v)
     (let ((normalized (mtp-tramp--normalize-path localname)))
       (if (string= normalized "/")
-          (list t 1 "mtp" "mtp"
-                tramp-time-dont-know tramp-time-dont-know tramp-time-dont-know
-                0 "drwxr-xr-x" 0 0)
+          (mtp-tramp--root-attributes v id-format)
         (if (mtp-tramp--module-backend-p v)
             (when-let ((object-id (mtp-tramp--module-resolve v normalized)))
               (let* ((parent-path (file-name-directory (directory-file-name normalized)))
@@ -633,11 +673,11 @@ ID-FORMAT is currently ignored."
                      (children (when parent-id (mtp-tramp--module-list-children v parent-id)))
                      (obj (cl-find-if (lambda (child) (= (plist-get child :id) object-id)) children)))
                 (when obj
-                  (mtp-tramp--object-to-attributes obj v))))
+                  (mtp-tramp--object-to-attributes obj v id-format))))
           (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
                  (object-tree (mtp-tramp--get-cache v "mtp-object-tree")))
             (when-let ((obj (mtp-tramp-resolve-path path-index object-tree normalized)))
-              (mtp-tramp--object-to-attributes obj v))))))))
+              (mtp-tramp--object-to-attributes obj v id-format))))))))
 
 (defun mtp-tramp-handle-file-exists-p (filename)
   "Like `file-exists-p' for Tramp MTP files.
@@ -657,7 +697,6 @@ FILENAME is the file name to check."
   "Like `directory-files-and-attributes' for Tramp MTP files.
 DIRECTORY is the directory to list.
 FULL, MATCH, NOSORT, ID-FORMAT, COUNT are optional parameters."
-  (ignore id-format)
   (with-parsed-tramp-file-name directory nil
     (mtp-tramp-maybe-open-connection v)
     (let ((normalized (mtp-tramp--normalize-path localname)))
@@ -670,12 +709,10 @@ FULL, MATCH, NOSORT, ID-FORMAT, COUNT are optional parameters."
             (when children
               (dolist (child children)
                 (let* ((name (plist-get child :name))
-                       (attrs (mtp-tramp--object-to-attributes child v)))
+                       (attrs (mtp-tramp--object-to-attributes child v id-format)))
                   (when (or (not match) (string-match-p match name))
                     (push (cons (if full (concat directory name) name) attrs) result)))))
-            (let* ((dir-attrs (list t 1 "mtp" "mtp"
-                                    tramp-time-dont-know tramp-time-dont-know tramp-time-dont-know
-                                    0 "drwxr-xr-x" (or object-id 0) 0))
+            (let* ((dir-attrs (mtp-tramp--root-attributes v id-format))
                    (parent-attrs dir-attrs))
               (when dir-attrs
                 (push (cons (if full (concat directory ".") ".") dir-attrs) result))
@@ -693,20 +730,18 @@ FULL, MATCH, NOSORT, ID-FORMAT, COUNT are optional parameters."
           (when children
             (dolist (child children)
               (let* ((name (plist-get child :name))
-                     (attrs (mtp-tramp--object-to-attributes child v)))
+                     (attrs (mtp-tramp--object-to-attributes child v id-format)))
                 (when (or (not match) (string-match-p match name))
                   (push (cons (if full (concat directory name) name) attrs) result)))))
           (let* ((dir-attrs (if (string= normalized "/")
-                                (list t 1 "mtp" "mtp"
-                                      tramp-time-dont-know tramp-time-dont-know tramp-time-dont-know
-                                      0 "drwxr-xr-x" 0 0)
+                                (mtp-tramp--root-attributes v id-format)
                               (when-let ((dir-obj (mtp-tramp-resolve-path path-index object-tree normalized)))
-                                (mtp-tramp--object-to-attributes dir-obj v))))
+                                (mtp-tramp--object-to-attributes dir-obj v id-format))))
                  (parent-attrs (if (string= normalized "/")
                                    dir-attrs
                                  (let ((parent-path (file-name-directory (directory-file-name normalized))))
                                    (when-let ((parent-obj (mtp-tramp-resolve-path path-index object-tree parent-path)))
-                                     (mtp-tramp--object-to-attributes parent-obj v))))))
+                                     (mtp-tramp--object-to-attributes parent-obj v id-format))))))
             (when dir-attrs
               (push (cons (if full (concat directory ".") ".") dir-attrs) result))
             (when parent-attrs
@@ -1215,6 +1250,8 @@ Detects device, builds cache, creates dummy process."
                  (tramp-set-connection-property vec "mtp-backend-type" 'module)
                  (tramp-set-connection-property vec "uid-string" "mtp")
                  (tramp-set-connection-property vec "gid-string" "mtp")
+                 (tramp-set-connection-property vec "uid-integer" tramp-unknown-id-integer)
+                 (tramp-set-connection-property vec "gid-integer" tramp-unknown-id-integer)
                  (let ((proc (make-pipe-process
                               :name (tramp-get-connection-name vec)
                               :buffer buf)))
@@ -1237,6 +1274,8 @@ Detects device, builds cache, creates dummy process."
                      (tramp-set-connection-property vec "mtp-backend-type" 'cli)
                      (tramp-set-connection-property vec "uid-string" "mtp")
                      (tramp-set-connection-property vec "gid-string" "mtp")
+                     (tramp-set-connection-property vec "uid-integer" tramp-unknown-id-integer)
+                     (tramp-set-connection-property vec "gid-integer" tramp-unknown-id-integer)
                      (let ((proc (make-pipe-process
                                   :name (tramp-get-connection-name vec)
                                   :buffer buf)))
