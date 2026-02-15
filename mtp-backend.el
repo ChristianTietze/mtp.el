@@ -723,7 +723,7 @@ Returns object-id in module mode, nil in CLI mode."
     ('module
      (mtp-backend--dispatch-log vec "resolve-path" 'module path 0)
      (if handle
-         (mtp-module-resolve-path handle path 0)
+         (plist-get (mtp-module-resolve-path handle 0 path) :id)
        (error "MTP module: no device handle")))
     ('cli
      (mtp-backend--dispatch-log vec "resolve-path" 'cli path 0)
