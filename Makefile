@@ -89,38 +89,6 @@ INTERACTIVE_RUN_DIR := test/.run/interactive
 
 interactive:
 	@mkdir -p $(INTERACTIVE_RUN_DIR)
-	@printf '(setq debug-on-error t)\n\
-	(setq tramp-verbose 6)\n\
-	(setq backtrace-on-redisplay-error t)\n\
-	(defvar mtp-interactive--log-file "$(CURDIR)/$(INTERACTIVE_RUN_DIR)/messages.log")\n\
-	(defvar mtp-interactive--run-dir "$(CURDIR)/$(INTERACTIVE_RUN_DIR)")\n\
-	(advice-add '"'"'message :after\n\
-	  (lambda (fmt &rest args)\n\
-	    (when fmt\n\
-	      (let ((msg (apply #'"'"'format-message fmt args))\n\
-	            (ts (format-time-string "%%H:%%M:%%S.%%3N")))\n\
-	        (write-region (concat "[" ts "] " msg "\\n")\n\
-	                      nil mtp-interactive--log-file t '"'"'silent)))))\n\
-	(defun mtp-interactive--dump-debug-buffers ()\n\
-	  (dolist (buf (buffer-list))\n\
-	    (let ((name (buffer-name buf)))\n\
-	      (cond\n\
-	       ((string-prefix-p "*tramp/" name)\n\
-	        (with-current-buffer buf\n\
-	          (write-region (point-min) (point-max)\n\
-	                        (expand-file-name "tramp-debug.log" mtp-interactive--run-dir)\n\
-	                        t '"'"'silent)))\n\
-	       ((string-equal name "*Backtrace*")\n\
-	        (with-current-buffer buf\n\
-	          (write-region (point-min) (point-max)\n\
-	                        (expand-file-name "backtrace.log" mtp-interactive--run-dir)\n\
-	                        nil '"'"'silent)))\n\
-	       ((string-equal name "*Messages*")\n\
-	        (with-current-buffer buf\n\
-	          (write-region (point-min) (point-max)\n\
-	                        (expand-file-name "messages-buffer.txt" mtp-interactive--run-dir)\n\
-	                        nil '"'"'silent)))))))\n\
-	(add-hook '"'"'kill-emacs-hook #'"'"'mtp-interactive--dump-debug-buffers)\n' > $(INTERACTIVE_RUN_DIR)/debug-init.el
 	@echo "Server name: $(DAEMON_NAME)"
 	@echo "Eval with:    make eval EXPR='(mtp-devices)'"
 	@echo "Stop with:    make eval EXPR='(kill-emacs)'"
@@ -130,8 +98,10 @@ interactive:
 	@echo ""
 	$(EMACS) $(INIT_DIR) \
 	  --eval '(setq server-name "$(DAEMON_NAME)")' \
+	  --eval '(setq mtp-interactive--log-file "$(CURDIR)/$(INTERACTIVE_RUN_DIR)/messages.log")' \
+	  --eval '(setq mtp-interactive--run-dir "$(CURDIR)/$(INTERACTIVE_RUN_DIR)")' \
 	  -f server-start \
-	  --load $(INTERACTIVE_RUN_DIR)/debug-init.el \
+	  --load dev/interactive-debug-init.el \
 	  --eval '(mtp-list-devices)' \
 	  2>&1 | tee $(INTERACTIVE_RUN_DIR)/stderr.log
 

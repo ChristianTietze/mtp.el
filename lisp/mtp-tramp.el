@@ -227,7 +227,7 @@ or has no children."
     (insert-file-contents . tramp-handle-insert-file-contents)
     (load . tramp-handle-load)
     (lock-file . tramp-handle-lock-file)
-    (make-auto-save-file-name . tramp-handle-make-auto-save-file-name)
+    (make-auto-save-file-name . mtp-tramp-handle-make-auto-save-file-name)
     (make-directory . mtp-tramp-handle-make-directory)
     (make-lock-file-name . tramp-handle-make-lock-file-name)
     (make-nearby-temp-file . tramp-handle-make-nearby-temp-file)
@@ -255,6 +255,17 @@ or has no children."
     (verify-visited-file-modtime . tramp-handle-verify-visited-file-modtime)
     (write-region . mtp-tramp-handle-write-region))
   "Alist of handler functions for Tramp MTP method.")
+
+(defun mtp-tramp-handle-make-auto-save-file-name ()
+  "Return a local auto-save file name for MTP buffers.
+MTP does not expose a reliable writable temp area like \"/tmp\" and
+Tramp's default auto-save path logic can recurse into unsupported
+remote temp resolution for this method.  Keep auto-save files local."
+  (let* ((src (or buffer-file-name (buffer-name) "mtp-buffer"))
+         (base (file-name-nondirectory (directory-file-name src)))
+         (digest (substring (md5 src) 0 8)))
+    (expand-file-name (format "#mtp.%s.%s#" base digest)
+                      temporary-file-directory)))
 
 (defsubst mtp-tramp-file-name-p (vec-or-filename)
   "Check if VEC-OR-FILENAME is for MTP."
