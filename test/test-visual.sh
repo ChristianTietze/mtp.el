@@ -108,7 +108,8 @@ if [ "$has_device" = "nil" ]; then
 fi
 
 device_model=$(emacsclient -s "$DAEMON" -e "(plist-get (car (mtp-devices)) :model)" | tr -d '"')
-echo "Device: $device_model"
+device_name=$(emacsclient -s "$DAEMON" -e "(or (plist-get (car (mtp-devices)) :name) (plist-get (car (mtp-devices)) :model))" | tr -d '"')
+echo "Device: $device_model (host: $device_name)"
 
 backend_type=$(emacsclient -s "$DAEMON" -e "mtp-backend-type" | tr -d '"')
 echo "Backend: $backend_type"
@@ -196,6 +197,26 @@ test_modeline_device_name() {
     assert_contains "$frame" "$device_model"
 }
 
+test_root_only_directories() {
+    frame=$(capture_frame "root-dirs-check")
+    if grep -E '^\s+-rw' "$frame"; then
+        echo "    Found regular file entries in root listing"
+        return 1
+    fi
+    if ! grep -qE '^\s+drw' "$frame"; then
+        echo "    No directory entries found in root listing"
+        return 1
+    fi
+    dir_count=$(grep -cE '^\s+drw' "$frame" || echo 0)
+    expected_count=$(emacsclient -s "$DAEMON" -e \
+        "(length (directory-files \"/mtp:$device_name:/\" nil \"^[^.]\" t))" 2>/dev/null | tr -d '"')
+    if [ -n "$expected_count" ] && [ "$dir_count" != "$expected_count" ]; then
+        echo "    Dired shows $dir_count entries, module reports $expected_count"
+        return 1
+    fi
+    return 0
+}
+
 test_messages_clean() {
     dump_debug_buffers
     if [ -f "$RUN_DIR/messages.log" ]; then
@@ -214,6 +235,7 @@ echo "=== Visual tests ==="
 run_visual_test "device-list-visual" test_device_list_visual
 run_visual_test "browse-dired-visual" test_browse_dired_visual
 run_visual_test "modeline-device-name" test_modeline_device_name
+run_visual_test "root-only-directories" test_root_only_directories
 run_visual_test "messages-clean" test_messages_clean
 
 echo ""

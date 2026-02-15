@@ -7,7 +7,7 @@ EMACS_INCLUDE ?= $(shell $(EMACS) --batch --eval '(princ (catch '"'"'found (doli
 SRCS     := mtp.el mtp-tramp.el mtp-backend.el mtp-module.el
 TESTS    := test/mtp-test.el
 
-.PHONY: all compile lint test test-module test-integ test-visual tools module check-module interactive eval clean
+.PHONY: all compile lint test test-module test-integ test-visual inspect tools module check-module interactive eval clean
 
 all: compile lint test
 
@@ -54,6 +54,9 @@ test-integ:
 
 test-visual:
 	sh test/test-visual.sh
+
+inspect:
+	sh tools/mtp-inspect.sh
 
 tools:
 	@if ! pkg-config --atleast-version=1.1.0 libmtp; then \
