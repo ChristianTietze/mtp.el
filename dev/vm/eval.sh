@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset LC_ALL 2>/dev/null || true
 
 PROJECT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 VM_DIR="${VM_DIR:-$PROJECT_DIR/.vm/debian}"
