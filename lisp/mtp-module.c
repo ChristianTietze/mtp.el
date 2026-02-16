@@ -253,6 +253,7 @@ Fmtp_module_detect(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
 
   emacs_value list_func = env->intern(env, "list");
   emacs_value *device_plists = malloc(numdevs * sizeof(emacs_value));
+  int actual_count = 0;
 
   for (int i = 0; i < numdevs; i++) {
     LIBMTP_raw_device_t *raw = &raw_devices[i];
@@ -268,23 +269,24 @@ Fmtp_module_detect(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
     uint64_t storage_total = 0;
     uint64_t storage_free = 0;
     LIBMTP_mtpdevice_t *temp_device = LIBMTP_Open_Raw_Device_Uncached(raw);
-    if (temp_device) {
-      mfr_str = LIBMTP_Get_Manufacturername(temp_device);
-      if (mfr_str && mfr_str[0])
-        mfr = mfr_str;
-      mdl_str = LIBMTP_Get_Modelname(temp_device);
-      if (mdl_str && mdl_str[0])
-        mdl = mdl_str;
-      serial_str = LIBMTP_Get_Serialnumber(temp_device);
-      if (serial_str)
-        ser = serial_str;
-      if (LIBMTP_Get_Storage(temp_device, 0) == 0 && temp_device->storage) {
-        storage_id = temp_device->storage->id;
-        storage_total = temp_device->storage->MaxCapacity;
-        storage_free = temp_device->storage->FreeSpaceInBytes;
-      }
-      LIBMTP_Release_Device(temp_device);
+    if (!temp_device) {
+      continue;
     }
+    mfr_str = LIBMTP_Get_Manufacturername(temp_device);
+    if (mfr_str && mfr_str[0])
+      mfr = mfr_str;
+    mdl_str = LIBMTP_Get_Modelname(temp_device);
+    if (mdl_str && mdl_str[0])
+      mdl = mdl_str;
+    serial_str = LIBMTP_Get_Serialnumber(temp_device);
+    if (serial_str)
+      ser = serial_str;
+    if (LIBMTP_Get_Storage(temp_device, 0) == 0 && temp_device->storage) {
+      storage_id = temp_device->storage->id;
+      storage_total = temp_device->storage->MaxCapacity;
+      storage_free = temp_device->storage->FreeSpaceInBytes;
+    }
+    LIBMTP_Release_Device(temp_device);
 
     char name_buf[512];
     strncpy(name_buf, mdl, sizeof(name_buf) - 1);
@@ -329,10 +331,11 @@ Fmtp_module_detect(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
     plist_args[20] = env->intern(env, ":product-id");
     plist_args[21] = env->make_integer(env, raw->device_entry.product_id);
 
-    device_plists[i] = env->funcall(env, list_func, 22, plist_args);
+    device_plists[actual_count] = env->funcall(env, list_func, 22, plist_args);
+    actual_count++;
   }
 
-  emacs_value result = env->funcall(env, list_func, numdevs, device_plists);
+  emacs_value result = env->funcall(env, list_func, actual_count, device_plists);
 
   free(device_plists);
   free(raw_devices);
