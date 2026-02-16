@@ -31,6 +31,22 @@ make module         # build C dynamic module (requires libmtp)
 make check-module   # verify compiled module loads and reports backend info
 make tools          # build tools/mtp-send helper binary
 make clean          # remove .elc files and compiled binaries
+make vm-quickstart  # bootstrap Linux VM with USB passthrough + attach
+make vm-ssh         # reconnect to VM tmux session
+make vm-start-mtp   # headless start with virtual MTP device (no real USB needed)
+make vm-stop        # stop QEMU
+make vm-doctor      # diagnostics: cloud-init, tools, Emacs daemon
+make vm-eval EXPR='…' # eval Elisp in VM daemon
+make vm-logs-tail   # stream VM messages.log
+make vm-logs-copy   # copy VM logs to .vm/debian/logs/latest/
+make test-visual    # visual tests with tmux screen capture
+make interactive    # start Emacs daemon with debug logging
+```
+
+Local CI:
+
+```sh
+.forgejo/local-ci.sh 30.2-ci  # run compile+lint+test in Docker
 ```
 
 Run a single test:
@@ -79,6 +95,9 @@ Tramp connection properties (per device):
 - Framework: ERT (built-in) with `cl-letf` for mocking `call-process`
 - Fixture data in `test/fixtures/` captured from real device sessions (mtp-detect and mtp-files output)
 - Integration tests use a throwaway named Emacs daemon driven by `emacsclient -e`
+- `dev/vm/` contains QEMU VM scripts for USB passthrough testing on any platform. `make vm-quickstart` downloads a Debian cloud image, provisions Emacs + libmtp, passes through the USB device, syncs the repo, and starts a tmux session
+- Integration tests (`test/test-integ.sh`) and visual tests (`test/test-visual.sh`) run inside the VM with a real MTP device
+- VM state persists in `.vm/debian/` (disk image, SSH keys, logs)
 
 ## System Dependencies
 
