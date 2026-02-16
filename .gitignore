@@ -11,3 +11,4 @@ dev/auto-save-list/
 test/devices/
 test/.run/
 .vm/
+.prl/
