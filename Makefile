@@ -7,7 +7,8 @@ EMACS_INCLUDE ?= $(shell $(EMACS) --batch --eval '(princ (catch '"'"'found (doli
 SRCS     := lisp/mtp.el lisp/mtp-tramp.el lisp/mtp-backend.el lisp/mtp-module.el
 TESTS    := test/mtp-test.el
 
-.PHONY: all compile lint test test-module test-integ test-integ-tmux test-visual inspect tools module check-module interactive eval clean
+.PHONY: all compile lint test test-module test-integ test-integ-tmux test-visual inspect tools module check-module interactive eval clean \
+       prl-start prl-stop prl-ssh prl-sync prl-test prl-eval
 
 all: compile lint test
 
@@ -137,6 +138,34 @@ interactive:
 
 eval:
 	emacsclient -s $(DAEMON_NAME) -e '$(EXPR)'
+
+PRL_VM       := mtp-test
+PRL_KEY      := /tmp/mtp-vm-key
+PRL_USB_DEV  := Supernote Nomad \#3
+PRL_IP       = $(shell prlctl list -i $(PRL_VM) 2>/dev/null | sed -n 's/.*IP Addresses: \([0-9.]*\).*/\1/p')
+PRL_SSH      = ssh -i $(PRL_KEY) -o StrictHostKeyChecking=no mtpdev@$(PRL_IP)
+
+prl-start:
+	@prlctl status $(PRL_VM) 2>/dev/null | grep -q running || prlctl start $(PRL_VM)
+	@sleep 3
+	@prlctl set $(PRL_VM) --device-connect '$(PRL_USB_DEV)' 2>/dev/null || true
+	@echo "VM running at $(PRL_IP)"
+
+prl-stop:
+	prlctl stop $(PRL_VM)
+
+prl-ssh: prl-sync
+	$(PRL_SSH) -t 'cd ~/mtp.el && make interactive'
+
+prl-sync:
+	@tar -C $(CURDIR) -cf - --exclude='.vm' --exclude='.git' --exclude='*.elc' --exclude='*.dylib' --exclude='*.so' . 2>/dev/null | \
+	  $(PRL_SSH) 'mkdir -p ~/mtp.el && tar -C ~/mtp.el -xf -' 2>/dev/null
+
+prl-test: prl-sync
+	$(PRL_SSH) 'cd ~/mtp.el && make all'
+
+prl-eval: prl-sync
+	$(PRL_SSH) 'cd ~/mtp.el && emacs --batch --init-directory=dev -L lisp -l mtp.el --eval '"'"'$(EXPR)'"'"'' 2>&1
 
 clean:
 	rm -f lisp/*.elc tools/mtp-send lisp/mtp-module$(MODULE_SUFFIX)
