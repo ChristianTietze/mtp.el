@@ -3185,6 +3185,14 @@
         (garbage-collect)
         (sleep-for 0.1)))))
 
+(ert-deftest mtp-test-module-detect-no-dummy-serial ()
+  :tags '(:module)
+  (skip-unless (fboundp 'mtp-module-detect))
+  (let ((devices (mtp-module-detect)))
+    (when devices
+      (dolist (device devices)
+        (should-not (equal (plist-get device :serial) "0"))))))
+
 (ert-deftest mtp-test-module-detect-cli-match ()
   (skip-unless (fboundp 'mtp-module-backend-info))
   (skip-unless (executable-find "mtp-detect"))
