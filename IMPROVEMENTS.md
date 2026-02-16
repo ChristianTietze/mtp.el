@@ -8,7 +8,7 @@ Collected during module track (Phase 7) implementation.
 
 ## Shelved
 
-- **VM for USB integration testing on macOS** (`mtp-vm` branch): USB passthrough from a macOS host to a Linux VM guest fails regardless of hypervisor. macOS IOKit claims USB devices at the kernel level and libusb-based solutions cannot complete `SET_CONFIGURATION` handoff to the guest. Tested: QEMU TCG, QEMU HVF, UTM (QEMU-based). Apple Virtualization.framework has no USB passthrough support at all. Parallels uses its own USB stack and may work but adds a paid proprietary dependency. Real-device testing requires either the macOS host directly or a Linux machine with KVM.
+- **VM for USB integration testing on macOS** (`mtp-vm` branch): USB passthrough from a macOS host to a Linux VM guest fails with open-source hypervisors. macOS IOKit claims USB devices at the kernel level and libusb-based solutions cannot complete `SET_CONFIGURATION` handoff to the guest. Tested: QEMU TCG, QEMU HVF, UTM (QEMU-based). Apple Virtualization.framework has no USB passthrough support at all. **Parallels Desktop works** (`parallels-vm` branch) — its proprietary USB stack bypasses IOKit limitations and successfully passes USB devices to the guest. The branch has full remote testing infrastructure (tmux sessions, visual/integration test targets, log streaming). Alternative: test on the macOS host directly or a Linux machine with KVM.
 
 ## Nice to Have
 
