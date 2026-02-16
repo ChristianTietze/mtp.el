@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset LC_ALL 2>/dev/null || true
 
 PROJECT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 VM_DIR="${VM_DIR:-$PROJECT_DIR/.vm/debian}"
@@ -13,7 +14,9 @@ DISK_SIZE="${DISK_SIZE:-40G}"
 USB_VID="${USB_VID:-}"
 USB_PID="${USB_PID:-}"
 USB_PROMPT="${USB_PROMPT:-1}"
+MTP_DIR="${MTP_DIR:-}"
 AUTO_APPROVE="${AUTO_APPROVE:-0}"
+VM_HEADLESS="${VM_HEADLESS:-0}"
 VM_ACCEL="${VM_ACCEL:-}"
 PREFER_HVF="${PREFER_HVF:-0}"
 SSH_WAIT_TIMEOUT="${SSH_WAIT_TIMEOUT:-900}"
@@ -34,6 +37,7 @@ SSH_KEY="$VM_DIR/id_ed25519"
 QEMU_PIDFILE="$VM_DIR/qemu.pid"
 QEMU_LOG="$VM_DIR/qemu.log"
 SERIAL_LOG="$VM_DIR/serial.log"
+MONITOR_SOCK="$VM_DIR/monitor.sock"
 CANDIDATES_FILE="$VM_DIR/usb-candidates.tsv"
 ACTIVE_VM_USER="$VM_USER"
 ACTIVE_VM_PROJECT_DIR="$VM_PROJECT_DIR"
@@ -377,6 +381,7 @@ packages:
   - git
   - libmtp-dev
   - libmtp-runtime
+  - linux-image-amd64
   - mtp-tools
   - make
   - pkg-config
@@ -464,11 +469,15 @@ start_vm() {
         -device virtio-net-pci,netdev=net0
         -display none
         -serial file:$SERIAL_LOG
+        -monitor unix:$MONITOR_SOCK,server,nowait
         -daemonize
         -pidfile $QEMU_PIDFILE
     "
 
-    if [ -n "$USB_VID" ] && [ -n "$USB_PID" ]; then
+    if [ -n "$MTP_DIR" ]; then
+        QEMU_ARGS="$QEMU_ARGS -device usb-mtp,rootdir=$MTP_DIR,id=mtp-virtual,desc=Supernote"
+        echo "Virtual MTP device enabled (rootdir=$MTP_DIR)"
+    elif [ -n "$USB_VID" ] && [ -n "$USB_PID" ]; then
         QEMU_ARGS="$QEMU_ARGS -device usb-host,vendorid=0x$USB_VID,productid=0x$USB_PID"
         echo "USB passthrough enabled for $USB_VID:$USB_PID"
     fi
@@ -500,10 +509,13 @@ start_vm() {
                 -device virtio-net-pci,netdev=net0
                 -display none
                 -serial file:$SERIAL_LOG
+                -monitor unix:$MONITOR_SOCK,server,nowait
                 -daemonize
                 -pidfile $QEMU_PIDFILE
             "
-            if [ -n "$USB_VID" ] && [ -n "$USB_PID" ]; then
+            if [ -n "$MTP_DIR" ]; then
+                QEMU_ARGS="$QEMU_ARGS -device usb-mtp,rootdir=$MTP_DIR,id=mtp-virtual,desc=Supernote"
+            elif [ -n "$USB_VID" ] && [ -n "$USB_PID" ]; then
                 QEMU_ARGS="$QEMU_ARGS -device usb-host,vendorid=0x$USB_VID,productid=0x$USB_PID"
             fi
             # shellcheck disable=SC2086
@@ -710,6 +722,95 @@ verify_mtp_tools() {
     fi
 }
 
+ensure_locale() {
+    "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "locale -a 2>/dev/null | grep -q en_US.utf8 && exit 0; \
+         sudo locale-gen en_US.UTF-8 >/dev/null 2>&1 || true"
+}
+
+ensure_qemu_mtp_udev() {
+    if [ -z "$MTP_DIR" ]; then
+        return 0
+    fi
+    "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "test -f /etc/udev/rules.d/99-qemu-mtp.rules && exit 0; \
+         echo 'SUBSYSTEM==\"usb\", ATTR{idVendor}==\"46f4\", ATTR{idProduct}==\"0004\", MODE=\"0666\"' \
+         | sudo tee /etc/udev/rules.d/99-qemu-mtp.rules >/dev/null && \
+         sudo udevadm control --reload-rules && sudo udevadm trigger"
+}
+
+ensure_usb_kernel() {
+    has_usb="$("$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "test -d /lib/modules/\$(uname -r)/kernel/drivers/usb && echo yes || echo no")"
+    if [ "$has_usb" = "yes" ]; then
+        return 0
+    fi
+
+    echo "Cloud kernel lacks USB drivers; installing standard kernel..."
+    "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "sudo sh -lc 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y linux-image-amd64'"
+
+    std_kernel="$("$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "dpkg -l 'linux-image-*-amd64' 2>/dev/null | awk '/^ii.*linux-image-[0-9]/{print \$2; exit}'")"
+    if [ -z "$std_kernel" ]; then
+        echo "Failed to find installed standard kernel package."
+        exit 1
+    fi
+
+    grub_id="$("$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "grep -oP \"(?<=menuentry_id_option ')gnulinux-advanced-[^']+\" /boot/grub/grub.cfg | head -1")"
+    std_ver="$(printf '%s' "$std_kernel" | sed 's/^linux-image-//')"
+    std_entry="${grub_id}>gnulinux-${std_ver}-advanced-${grub_id#gnulinux-advanced-}"
+    echo "Setting GRUB default: $std_entry"
+    "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "sudo sed -i 's/^GRUB_DEFAULT=.*/GRUB_DEFAULT=saved/' /etc/default/grub && sudo grub-set-default '$std_entry' && sudo update-grub"
+
+    echo "Rebooting VM into standard kernel..."
+    "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "sudo reboot" >/dev/null 2>&1 || true
+    sleep 5
+    reset_known_host_entry
+    wait_for_ssh
+
+    has_usb="$("$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "test -d /lib/modules/\$(uname -r)/kernel/drivers/usb && echo yes || echo no")"
+    if [ "$has_usb" != "yes" ]; then
+        echo "USB drivers still not available after kernel upgrade."
+        exit 1
+    fi
+    echo "Rebooted into kernel with USB support: $("$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" "uname -r")"
+
+    echo "Removing cloud kernel..."
+    "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y linux-image-cloud-amd64 'linux-image-*-cloud-*' && sudo update-grub" 2>&1 || true
+}
+
+reset_usb_device() {
+    if [ -n "$MTP_DIR" ]; then
+        return 0
+    fi
+    if [ -z "$USB_VID" ] || [ -z "$USB_PID" ]; then
+        return 0
+    fi
+    if "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "mtp-detect 2>/dev/null | grep -q 'Found [1-9]'"; then
+        echo "USB device detected by MTP."
+        return 0
+    fi
+    echo "MTP device not responding; attempting usbreset $USB_VID:$USB_PID..."
+    "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "sudo usbreset ${USB_VID}:${USB_PID} 2>/dev/null || true"
+    sleep 2
+    if "$SSH_BIN" $(ssh_opts) "${ACTIVE_VM_USER}@127.0.0.1" \
+        "mtp-detect 2>/dev/null | grep -q 'Found [1-9]'"; then
+        echo "USB device detected by MTP after reset."
+    else
+        echo "Warning: USB device still not responding after usbreset."
+        echo "This is a known QEMU TCG limitation on macOS (SET_CONFIGURATION error -32)."
+        echo "USB passthrough works reliably on Linux hosts with KVM acceleration."
+    fi
+}
+
 sync_repo() {
     echo "Syncing repository into VM..."
     tar -C "$PROJECT_DIR" \
@@ -751,8 +852,16 @@ prompt_for_usb_selection
 start_vm
 wait_for_ssh
 wait_for_cloud_init
+ensure_locale
+ensure_usb_kernel
 verify_emacs_version
 verify_mtp_tools
+ensure_qemu_mtp_udev
+reset_usb_device
 sync_repo
 start_emacs_tmux
-attach_shell
+if [ "$VM_HEADLESS" = "1" ]; then
+    echo "VM ready (headless mode). Use 'make vm-ssh' to attach."
+else
+    attach_shell
+fi
