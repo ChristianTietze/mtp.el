@@ -366,7 +366,7 @@ passed through for local-to-local."
                           (with-tramp-progress-reporter
                               v2 3 (format "Deleting existing file at %s" newname)
                             (if (mtp-tramp--module-backend-p v2)
-                                (mtp-backend-delete-file normalized-dest v2)
+                                (mtp-backend-delete-file nil existing-id v2)
                               (mtp-backend-delete-file (symbol-value 'mtp-delfile-program) existing-id))))
                         (let* ((parent-path (file-name-directory (directory-file-name (tramp-file-name-localname v2))))
                                (normalized-parent (mtp-tramp--normalize-path parent-path))
@@ -414,7 +414,7 @@ passed through for local-to-local."
               (when (and ok-if-already-exists existing-id)
                 (with-tramp-progress-reporter
                     v 3 (format "Deleting existing file at %s" newname)
-                  (mtp-backend-delete-file normalized-dest v)))
+                  (mtp-backend-delete-file nil existing-id v)))
               (let* ((parent-path (file-name-directory (directory-file-name localname)))
                      (normalized-parent (mtp-tramp--normalize-path parent-path))
                      (parent-id (if (string= normalized-parent "/")
@@ -533,7 +533,7 @@ TRASH is accepted but ignored; MTP does not support trash."
           (unless object-id
             (tramp-error v 'file-missing "File not found" filename))
           (with-tramp-progress-reporter v 3 (format "Deleting %s" filename)
-            (mtp-backend-delete-file normalized v))
+            (mtp-backend-delete-file nil object-id v))
           (tramp-flush-file-properties v localname))
       (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
              (normalized (mtp-tramp--normalize-path localname))
@@ -1095,16 +1095,17 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
         (let* ((parent-path (file-name-directory (directory-file-name localname)))
                (normalized-parent (mtp-tramp--normalize-path parent-path))
                (normalized-dest (mtp-tramp--normalize-path localname))
+               (existing-id (mtp-tramp--module-resolve v normalized-dest))
                (parent-id (if (string= normalized-parent "/")
                               0
                             (mtp-tramp--module-resolve v normalized-parent)))
                (tmpfile (tramp-compat-make-temp-file filename)))
           (unless parent-id
             (tramp-error v 'file-error "Parent directory does not exist: %s" parent-path))
-          (when (mtp-tramp--module-resolve v normalized-dest)
+          (when existing-id
             (with-tramp-progress-reporter
                 v 3 (format "Deleting existing file at %s" filename)
-              (mtp-backend-delete-file normalized-dest v)))
+              (mtp-backend-delete-file nil existing-id v)))
           (let ((storage-id (mtp-tramp--module-storage-id-for-parent v parent-id)))
             (unwind-protect
                 (progn
