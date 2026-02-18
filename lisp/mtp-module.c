@@ -99,32 +99,54 @@ make_folder_plist(emacs_env *env, LIBMTP_folder_t *folder)
 }
 
 static void
+destroy_file_list(LIBMTP_file_t *files)
+{
+  LIBMTP_file_t *current = files;
+  while (current) {
+    LIBMTP_file_t *next = current->next;
+    LIBMTP_destroy_file_t(current);
+    current = next;
+  }
+}
+
+static int
 collect_child_folder_plists(emacs_env *env, LIBMTP_folder_t *folder, uint32_t parent_id,
                             emacs_value **result, size_t *result_cnt, size_t *result_cap,
                             uint32_t **synth_ids, size_t *synth_cnt, size_t *synth_cap)
 {
-  if (!folder) return;
+  if (!folder) return 1;
 
   if (folder->parent_id == parent_id) {
     if (*result_cnt >= *result_cap) {
-      *result_cap *= 2;
-      *result = realloc(*result, *result_cap * sizeof(emacs_value));
+      size_t new_cap = (*result_cap) * 2;
+      emacs_value *new_result = realloc(*result, new_cap * sizeof(emacs_value));
+      if (!new_result) return 0;
+      *result = new_result;
+      *result_cap = new_cap;
     }
     (*result)[(*result_cnt)++] = make_folder_plist(env, folder);
 
     if (*synth_cnt >= *synth_cap) {
-      *synth_cap *= 2;
-      *synth_ids = realloc(*synth_ids, *synth_cap * sizeof(uint32_t));
+      size_t new_cap = (*synth_cap) * 2;
+      uint32_t *new_synth_ids = realloc(*synth_ids, new_cap * sizeof(uint32_t));
+      if (!new_synth_ids) return 0;
+      *synth_ids = new_synth_ids;
+      *synth_cap = new_cap;
     }
     (*synth_ids)[(*synth_cnt)++] = folder->folder_id;
   }
 
-  collect_child_folder_plists(env, folder->child, parent_id,
-                              result, result_cnt, result_cap,
-                              synth_ids, synth_cnt, synth_cap);
-  collect_child_folder_plists(env, folder->sibling, parent_id,
-                              result, result_cnt, result_cap,
-                              synth_ids, synth_cnt, synth_cap);
+  if (!collect_child_folder_plists(env, folder->child, parent_id,
+                                   result, result_cnt, result_cap,
+                                   synth_ids, synth_cnt, synth_cap)) {
+    return 0;
+  }
+  if (!collect_child_folder_plists(env, folder->sibling, parent_id,
+                                   result, result_cnt, result_cap,
+                                   synth_ids, synth_cnt, synth_cap)) {
+    return 0;
+  }
+  return 1;
 }
 
 static mtp_device_handle*
@@ -153,19 +175,23 @@ find_folder_by_id(LIBMTP_folder_t *folder, uint32_t target_id)
   return find_folder_by_id(folder->sibling, target_id);
 }
 
-static void
+static int
 collect_folder_ids(LIBMTP_folder_t *folder, uint32_t **ids, size_t *count, size_t *capacity)
 {
-  if (!folder) return;
+  if (!folder) return 1;
 
   if (*count >= *capacity) {
-    *capacity *= 2;
-    *ids = realloc(*ids, *capacity * sizeof(uint32_t));
+    size_t new_cap = (*capacity) * 2;
+    uint32_t *new_ids = realloc(*ids, new_cap * sizeof(uint32_t));
+    if (!new_ids) return 0;
+    *ids = new_ids;
+    *capacity = new_cap;
   }
   (*ids)[(*count)++] = folder->folder_id;
 
-  collect_folder_ids(folder->child, ids, count, capacity);
-  collect_folder_ids(folder->sibling, ids, count, capacity);
+  if (!collect_folder_ids(folder->child, ids, count, capacity)) return 0;
+  if (!collect_folder_ids(folder->sibling, ids, count, capacity)) return 0;
+  return 1;
 }
 
 static int
@@ -253,6 +279,11 @@ Fmtp_module_detect(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
 
   emacs_value list_func = env->intern(env, "list");
   emacs_value *device_plists = malloc(numdevs * sizeof(emacs_value));
+  if (!device_plists) {
+    free(raw_devices);
+    signal_file_error(env, "Memory allocation failed during detect");
+    return env->intern(env, "nil");
+  }
   int actual_count = 0;
 
   for (int i = 0; i < numdevs; i++) {
@@ -397,6 +428,11 @@ Fmtp_module_open(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *data
   }
 
   mtp_device_handle *handle = malloc(sizeof(mtp_device_handle));
+  if (!handle) {
+    LIBMTP_Release_Device(device);
+    signal_file_error(env, "Memory allocation failed for device handle");
+    return env->intern(env, "nil");
+  }
   handle->device = device;
   handle->is_null = 0;
 
@@ -481,6 +517,10 @@ Fmtp_module_storage_info(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
   }
 
   emacs_value *storage_plists = malloc(storage_count * sizeof(emacs_value));
+  if (!storage_plists) {
+    signal_file_error(env, "Memory allocation failed for storage info");
+    return env->intern(env, "nil");
+  }
   int idx = 0;
   s = storage;
   while (s) {
@@ -550,18 +590,54 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
   size_t capacity = 64;
   size_t count = 0;
   emacs_value *result_array = malloc(capacity * sizeof(emacs_value));
+  if (!result_array) {
+    LIBMTP_destroy_folder_t(all_folders);
+    destroy_file_list(files);
+    signal_file_error(env, "Memory allocation failed during list-dir");
+    return env->intern(env, "nil");
+  }
 
   size_t synth_cap = 16, synth_cnt = 0;
   uint32_t *synth_ids = NULL;
 
   if (all_folders) {
     fids = malloc(fid_cap * sizeof(uint32_t));
-    collect_folder_ids(all_folders, &fids, &fid_cnt, &fid_cap);
+    if (!fids) {
+      LIBMTP_destroy_folder_t(all_folders);
+      destroy_file_list(files);
+      free(result_array);
+      signal_file_error(env, "Memory allocation failed during list-dir");
+      return env->intern(env, "nil");
+    }
+    if (!collect_folder_ids(all_folders, &fids, &fid_cnt, &fid_cap)) {
+      LIBMTP_destroy_folder_t(all_folders);
+      destroy_file_list(files);
+      free(result_array);
+      free(fids);
+      signal_file_error(env, "Memory allocation failed during list-dir");
+      return env->intern(env, "nil");
+    }
 
     synth_ids = malloc(synth_cap * sizeof(uint32_t));
-    collect_child_folder_plists(env, all_folders, parent_id,
-                                &result_array, &count, &capacity,
-                                &synth_ids, &synth_cnt, &synth_cap);
+    if (!synth_ids) {
+      LIBMTP_destroy_folder_t(all_folders);
+      destroy_file_list(files);
+      free(result_array);
+      free(fids);
+      signal_file_error(env, "Memory allocation failed during list-dir");
+      return env->intern(env, "nil");
+    }
+    if (!collect_child_folder_plists(env, all_folders, parent_id,
+                                     &result_array, &count, &capacity,
+                                     &synth_ids, &synth_cnt, &synth_cap)) {
+      LIBMTP_destroy_folder_t(all_folders);
+      destroy_file_list(files);
+      free(result_array);
+      free(fids);
+      free(synth_ids);
+      signal_file_error(env, "Memory allocation failed during list-dir");
+      return env->intern(env, "nil");
+    }
     LIBMTP_destroy_folder_t(all_folders);
   }
 
@@ -582,11 +658,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
         free(result_array);
         free(fids);
         free(synth_ids);
-        while (current) {
-          LIBMTP_file_t *next = current->next;
-          LIBMTP_destroy_file_t(current);
-          current = next;
-        }
+        destroy_file_list(current);
         signal_file_error(env, "Memory allocation failed during list-dir");
         return env->intern(env, "nil");
       }
@@ -603,11 +675,7 @@ Fmtp_module_list_dir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
       free(result_array);
       free(fids);
       free(synth_ids);
-      while (current) {
-        LIBMTP_file_t *next = current->next;
-        LIBMTP_destroy_file_t(current);
-        current = next;
-      }
+      destroy_file_list(current);
       return env->intern(env, "nil");
     }
 
@@ -672,6 +740,10 @@ Fmtp_module_resolve_path(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
   ptrdiff_t path_size = 0;
   env->copy_string_contents(env, args[2], NULL, &path_size);
   char *path = malloc(path_size);
+  if (!path) {
+    signal_file_error(env, "Memory allocation failed for path");
+    return env->intern(env, "nil");
+  }
   env->copy_string_contents(env, args[2], path, &path_size);
 
   assert(path[0] == '/');
@@ -683,6 +755,10 @@ Fmtp_module_resolve_path(emacs_env *env, ptrdiff_t nargs, emacs_value args[], vo
 
   char *path_copy = strdup(path);
   free(path);
+  if (!path_copy) {
+    signal_file_error(env, "Memory allocation failed for path");
+    return env->intern(env, "nil");
+  }
 
   char *saveptr = NULL;
   char *component = strtok_r(path_copy, "/", &saveptr);
@@ -761,6 +837,10 @@ Fmtp_module_get_file(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *
   ptrdiff_t path_size = 0;
   env->copy_string_contents(env, args[2], NULL, &path_size);
   char *local_path = malloc(path_size);
+  if (!local_path) {
+    signal_file_error(env, "Memory allocation failed for local path");
+    return env->intern(env, "nil");
+  }
   env->copy_string_contents(env, args[2], local_path, &path_size);
 
   int ret = LIBMTP_Get_File_To_File(handle->device, object_id, local_path, NULL, NULL);
@@ -791,6 +871,10 @@ Fmtp_module_send_file(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void 
   ptrdiff_t local_path_size = 0;
   env->copy_string_contents(env, args[1], NULL, &local_path_size);
   char *local_path = malloc(local_path_size);
+  if (!local_path) {
+    signal_file_error(env, "Memory allocation failed for local path");
+    return env->intern(env, "nil");
+  }
   env->copy_string_contents(env, args[1], local_path, &local_path_size);
 
   uint32_t parent_id = (uint32_t)env->extract_integer(env, args[2]);
@@ -799,6 +883,11 @@ Fmtp_module_send_file(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void 
   ptrdiff_t filename_size = 0;
   env->copy_string_contents(env, args[4], NULL, &filename_size);
   char *filename = malloc(filename_size);
+  if (!filename) {
+    free(local_path);
+    signal_file_error(env, "Memory allocation failed for filename");
+    return env->intern(env, "nil");
+  }
   env->copy_string_contents(env, args[4], filename, &filename_size);
 
   struct stat st;
@@ -812,7 +901,20 @@ Fmtp_module_send_file(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void 
   }
 
   LIBMTP_file_t *file_metadata = LIBMTP_new_file_t();
+  if (!file_metadata) {
+    free(local_path);
+    free(filename);
+    signal_file_error(env, "Memory allocation failed for file metadata");
+    return env->intern(env, "nil");
+  }
   file_metadata->filename = strdup(filename);
+  if (!file_metadata->filename) {
+    LIBMTP_destroy_file_t(file_metadata);
+    free(local_path);
+    free(filename);
+    signal_file_error(env, "Memory allocation failed for file metadata");
+    return env->intern(env, "nil");
+  }
   file_metadata->filesize = st.st_size;
   file_metadata->filetype = LIBMTP_FILETYPE_UNKNOWN;
   file_metadata->parent_id = parent_id;
@@ -874,6 +976,10 @@ Fmtp_module_mkdir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *dat
   ptrdiff_t name_size = 0;
   env->copy_string_contents(env, args[1], NULL, &name_size);
   char *name = malloc(name_size);
+  if (!name) {
+    signal_file_error(env, "Memory allocation failed for folder name");
+    return env->intern(env, "nil");
+  }
   env->copy_string_contents(env, args[1], name, &name_size);
 
   char *name_copy = strdup(name);
@@ -888,6 +994,7 @@ Fmtp_module_mkdir(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *dat
   uint32_t storage_id = (uint32_t)env->extract_integer(env, args[3]);
 
   uint32_t new_id = LIBMTP_Create_Folder(handle->device, name_copy, parent_id, storage_id);
+  free(name_copy);
 
   if (new_id == 0) {
     signal_mtp_error(env, handle->device, "Failed to create folder", parent_id);
@@ -953,8 +1060,18 @@ Fmtp_module_folder_ids(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void
   size_t capacity = 64;
   size_t count = 0;
   uint32_t *ids = malloc(capacity * sizeof(uint32_t));
+  if (!ids) {
+    LIBMTP_destroy_folder_t(folders);
+    signal_file_error(env, "Memory allocation failed for folder IDs");
+    return env->intern(env, "nil");
+  }
 
-  collect_folder_ids(folders, &ids, &count, &capacity);
+  if (!collect_folder_ids(folders, &ids, &count, &capacity)) {
+    LIBMTP_destroy_folder_t(folders);
+    free(ids);
+    signal_file_error(env, "Memory allocation failed for folder IDs");
+    return env->intern(env, "nil");
+  }
   LIBMTP_destroy_folder_t(folders);
 
   if (count == 0) {
@@ -963,6 +1080,11 @@ Fmtp_module_folder_ids(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void
   }
 
   emacs_value *vals = malloc(count * sizeof(emacs_value));
+  if (!vals) {
+    free(ids);
+    signal_file_error(env, "Memory allocation failed for folder IDs");
+    return env->intern(env, "nil");
+  }
   for (size_t i = 0; i < count; i++) {
     vals[i] = env->make_integer(env, ids[i]);
   }
@@ -991,6 +1113,10 @@ Fmtp_module_rename(emacs_env *env, ptrdiff_t nargs, emacs_value args[], void *da
   ptrdiff_t name_size = 0;
   env->copy_string_contents(env, args[2], NULL, &name_size);
   char *new_name = malloc(name_size);
+  if (!new_name) {
+    signal_file_error(env, "Memory allocation failed for name");
+    return env->intern(env, "nil");
+  }
   env->copy_string_contents(env, args[2], new_name, &name_size);
 
   emacs_value is_dir_val = args[3];
