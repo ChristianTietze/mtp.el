@@ -1,6 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdint.h>
+#include <ctype.h>
 #include <sys/stat.h>
 #include <libgen.h>
 #include <libmtp.h>
@@ -13,6 +17,36 @@ static off_t get_file_size(const char *path) {
     return st.st_size;
 }
 
+static int parse_u32_arg(const char *name, const char *value, uint32_t *out) {
+    char *endptr;
+    const char *trimmed;
+    unsigned long raw;
+
+    if (value[0] == '\0') {
+        fprintf(stderr, "Error: %s must be an integer, got: %s\n", name, value);
+        return -1;
+    }
+
+    trimmed = value;
+    while (*trimmed != '\0' && isspace((unsigned char)*trimmed)) {
+        trimmed++;
+    }
+
+    errno = 0;
+    raw = strtoul(value, &endptr, 10);
+    if (value == endptr || *endptr != '\0' || *trimmed == '-') {
+        fprintf(stderr, "Error: %s must be an integer, got: %s\n", name, value);
+        return -1;
+    }
+    if (errno == ERANGE || raw > UINT32_MAX) {
+        fprintf(stderr, "Error: %s out of range for uint32, got: %s\n", name, value);
+        return -1;
+    }
+
+    *out = (uint32_t)raw;
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 4) {
         fprintf(stderr, "Usage: %s <local-file> <parent-id> <storage-id>\n", argv[0]);
@@ -20,20 +54,14 @@ int main(int argc, char **argv) {
     }
 
     const char *local_file = argv[1];
-    char *endptr;
-    unsigned long raw_parent = strtoul(argv[2], &endptr, 10);
-    if (*endptr != '\0' || argv[2] == endptr) {
-        fprintf(stderr, "Error: parent-id must be an integer, got: %s\n", argv[2]);
+    uint32_t parent_id;
+    uint32_t storage_id;
+    if (parse_u32_arg("parent-id", argv[2], &parent_id) != 0) {
         return 1;
     }
-    uint32_t parent_id = (uint32_t)raw_parent;
-
-    unsigned long raw_storage = strtoul(argv[3], &endptr, 10);
-    if (*endptr != '\0' || argv[3] == endptr) {
-        fprintf(stderr, "Error: storage-id must be an integer, got: %s\n", argv[3]);
+    if (parse_u32_arg("storage-id", argv[3], &storage_id) != 0) {
         return 1;
     }
-    uint32_t storage_id = (uint32_t)raw_storage;
 
     off_t file_size = get_file_size(local_file);
     if (file_size < 0) {
