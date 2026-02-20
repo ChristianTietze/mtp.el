@@ -398,9 +398,7 @@ passed through for local-to-local."
                                                        temp-file
                                                        parent-id
                                                        storage-id)))
-                          (if (mtp-tramp--module-backend-p v2)
-                              (tramp-flush-file-properties v2 (tramp-file-name-localname v2))
-                            (mtp-tramp--refresh-cache v2))))))
+                          (mtp-tramp--refresh-cache v2)))))
                   (when (file-exists-p temp-file)
                     (delete-file temp-file)))))))))
      ((and (not t1) t2)
@@ -426,7 +424,7 @@ passed through for local-to-local."
                   (with-tramp-progress-reporter
                       v 3 (format "Copying %s to %s" filename newname)
                     (mtp-backend-send-file nil filename parent-id storage-id v))
-                  (tramp-flush-file-properties v localname))))
+                  (mtp-tramp--refresh-cache v))))
           (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
                  (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
                  (device (mtp-tramp--get-cache v "mtp-device"))
@@ -493,16 +491,18 @@ TRASH is accepted but ignored; MTP does not support trash."
                (object-id (mtp-tramp--module-resolve v normalized)))
           (unless object-id
             (tramp-error v 'file-missing "Directory not found" directory))
-          (let ((children (mtp-tramp--module-list-children v object-id)))
+          (let* ((object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
+                 (path-index (mtp-tramp--get-cache v "mtp-path-index"))
+                 (children (mtp-tramp-children object-tree path-index normalized)))
             (when (and children (not recursive))
               (tramp-error v 'file-error "Directory not empty: %s" directory))
             (when recursive
-              (let ((descendants (mtp-tramp--module-collect-descendants v object-id)))
+              (let ((descendants (mtp-tramp--collect-descendants object-tree object-id)))
                 (dolist (desc-id descendants)
                   (mtp-backend-delete-file nil desc-id v)))))
           (with-tramp-progress-reporter v 3 (format "Deleting directory %s" directory)
             (mtp-backend-delete-file nil object-id v))
-          (tramp-flush-file-properties v localname))
+          (mtp-tramp--refresh-cache v))
       (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
              (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
              (normalized (mtp-tramp--normalize-path localname))
@@ -534,7 +534,7 @@ TRASH is accepted but ignored; MTP does not support trash."
             (tramp-error v 'file-missing "File not found" filename))
           (with-tramp-progress-reporter v 3 (format "Deleting %s" filename)
             (mtp-backend-delete-file nil object-id v))
-          (tramp-flush-file-properties v localname))
+          (mtp-tramp--refresh-cache v))
       (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
              (normalized (mtp-tramp--normalize-path localname))
              (object-id (mtp-tramp-object-id path-index normalized)))
@@ -553,37 +553,35 @@ TRASH is accepted but ignored; MTP does not support trash."
   (eq 'module (or (tramp-get-connection-property vec "mtp-backend-type") 'cli)))
 
 (defun mtp-tramp--module-resolve (vec path)
-  "Resolve PATH to object-id using module backend.
+  "Resolve PATH to object-id using cached path-index.
 VEC is the Tramp connection vector.
 PATH is the absolute path to resolve.
 Returns object-id or nil if not found.
 For root path \"/\", returns 0."
   (if (string= path "/")
       0
-    (let ((handle (tramp-get-connection-property vec "mtp-device-handle" nil)))
-      (when handle
-        (mtp-backend-resolve-path handle path vec)))))
+    (gethash path (mtp-tramp--get-cache vec "mtp-path-index"))))
 
 (defun mtp-tramp--module-storage-id-for-parent (vec parent-id)
-  "Get storage-id for PARENT-ID using module backend.
+  "Get storage-id for PARENT-ID using cached object-tree.
 VEC is the Tramp connection vector.
 PARENT-ID is the parent object-id (0 for root).
 Returns storage-id (0 for libmtp default if parent-id is 0)."
   (if (zerop parent-id)
       0
-    (let ((handle (tramp-get-connection-property vec "mtp-device-handle" nil)))
-      (if handle
-          (or (plist-get (mtp-module-get-metadata handle parent-id) :storage-id) 0)
+    (let ((object-tree (mtp-tramp--get-cache vec "mtp-object-tree")))
+      (if-let ((obj (gethash parent-id object-tree)))
+          (or (plist-get obj :storage-id) 0)
         0))))
 
-(defun mtp-tramp--module-list-children (vec object-id)
-  "List children of OBJECT-ID using module backend.
+(defun mtp-tramp--module-list-children (vec path)
+  "List children of directory PATH using cached object-tree.
 VEC is the Tramp connection vector.
-OBJECT-ID is the parent directory object-id (0 for root).
-Returns list of object plists with :id, :name, :type, :size, :mtime."
-  (let ((handle (tramp-get-connection-property vec "mtp-device-handle" nil)))
-    (when handle
-      (mtp-backend-list-dir handle object-id vec))))
+PATH is the absolute path of the directory.
+Returns list of child object plists."
+  (let ((object-tree (mtp-tramp--get-cache vec "mtp-object-tree"))
+        (path-index (mtp-tramp--get-cache vec "mtp-path-index")))
+    (mtp-tramp-children object-tree path-index path)))
 
 (defun mtp-tramp--module-collect-descendants (vec parent-id)
   "Collect all descendant object IDs depth-first using module backend.
@@ -600,6 +598,26 @@ Returns a list of object IDs sorted deepest-first."
                                     (mtp-tramp--module-collect-descendants vec child-id))))
         (push child-id descendants)))
     (nreverse descendants)))
+
+(defun mtp-tramp--module-list-all-objects (handle)
+  "Recursively list all objects on device via module backend.
+HANDLE is the device handle.
+Walks directories starting from root (parent-id 0, storage-id 0).
+Returns a flat list of all object plists."
+  (let (result)
+    (mtp-tramp--module-walk-tree
+     handle 0 (lambda (obj) (push obj result)))
+    (nreverse result)))
+
+(defun mtp-tramp--module-walk-tree (handle parent-id fn)
+  "Walk directory tree calling FN on each object.
+HANDLE is the device handle.
+PARENT-ID is the current directory object-id (0 for root).
+FN is called with each object plist."
+  (dolist (child (mtp-module-list-dir handle 0 parent-id))
+    (funcall fn child)
+    (when (eq (plist-get child :type) 'dir)
+      (mtp-tramp--module-walk-tree handle (plist-get child :id) fn))))
 
 (defun mtp-tramp-handle-get-remote-uid (vec id-format)
   "Return the uid for VEC in ID-FORMAT.
@@ -664,20 +682,10 @@ ID-FORMAT determines uid/gid type: `integer' for numeric, otherwise string."
     (let ((normalized (mtp-tramp--normalize-path localname)))
       (if (string= normalized "/")
           (mtp-tramp--root-attributes v id-format)
-        (if (mtp-tramp--module-backend-p v)
-            (when-let ((object-id (mtp-tramp--module-resolve v normalized)))
-              (let* ((parent-path (file-name-directory (directory-file-name normalized)))
-                     (parent-id (if (string= parent-path "/")
-                                    0
-                                  (mtp-tramp--module-resolve v (mtp-tramp--normalize-path parent-path))))
-                     (children (when parent-id (mtp-tramp--module-list-children v parent-id)))
-                     (obj (cl-find-if (lambda (child) (= (plist-get child :id) object-id)) children)))
-                (when obj
-                  (mtp-tramp--object-to-attributes obj v id-format))))
-          (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
-                 (object-tree (mtp-tramp--get-cache v "mtp-object-tree")))
-            (when-let ((obj (mtp-tramp-resolve-path path-index object-tree normalized)))
-              (mtp-tramp--object-to-attributes obj v id-format))))))))
+        (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
+               (object-tree (mtp-tramp--get-cache v "mtp-object-tree")))
+          (when-let ((obj (mtp-tramp-resolve-path path-index object-tree normalized)))
+            (mtp-tramp--object-to-attributes obj v id-format)))))))
 
 (defun mtp-tramp-handle-file-exists-p (filename)
   "Like `file-exists-p' for Tramp MTP files.
@@ -685,12 +693,9 @@ FILENAME is the file name to check."
   (with-parsed-tramp-file-name filename nil
     (mtp-tramp-maybe-open-connection v)
     (let ((normalized (mtp-tramp--normalize-path localname)))
-      (if (mtp-tramp--module-backend-p v)
-          (or (string= normalized "/")
-              (not (null (mtp-tramp--module-resolve v normalized))))
-        (let ((path-index (mtp-tramp--get-cache v "mtp-path-index")))
-          (or (string= normalized "/")
-              (not (null (gethash normalized path-index)))))))))
+      (let ((path-index (mtp-tramp--get-cache v "mtp-path-index")))
+        (or (string= normalized "/")
+            (not (null (gethash normalized path-index))))))))
 
 (defun mtp-tramp-handle-directory-files-and-attributes
     (directory &optional full match nosort id-format count)
@@ -699,58 +704,35 @@ DIRECTORY is the directory to list.
 FULL, MATCH, NOSORT, ID-FORMAT, COUNT are optional parameters."
   (with-parsed-tramp-file-name directory nil
     (mtp-tramp-maybe-open-connection v)
-    (let ((normalized (mtp-tramp--normalize-path localname)))
-      (if (mtp-tramp--module-backend-p v)
-          (let* ((object-id (if (string= normalized "/")
-                                0
-                              (mtp-tramp--module-resolve v normalized)))
-                 (children (when object-id (mtp-tramp--module-list-children v object-id)))
-                 (result '()))
-            (when children
-              (dolist (child children)
-                (let* ((name (plist-get child :name))
-                       (attrs (mtp-tramp--object-to-attributes child v id-format)))
-                  (when (or (not match) (string-match-p match name))
-                    (push (cons (if full (concat directory name) name) attrs) result)))))
-            (let* ((dir-attrs (mtp-tramp--root-attributes v id-format))
-                   (parent-attrs dir-attrs))
-              (when dir-attrs
-                (push (cons (if full (concat directory ".") ".") dir-attrs) result))
-              (when parent-attrs
-                (push (cons (if full (concat directory "..") "..") parent-attrs) result)))
-            (unless nosort
-              (setq result (sort result (lambda (a b) (string< (car a) (car b))))))
-            (when (and count (> count 0))
-              (setq result (seq-take result count)))
-            result)
-        (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
-               (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
-               (children (mtp-tramp-children object-tree path-index normalized))
-               (result '()))
-          (when children
-            (dolist (child children)
-              (let* ((name (plist-get child :name))
-                     (attrs (mtp-tramp--object-to-attributes child v id-format)))
-                (when (or (not match) (string-match-p match name))
-                  (push (cons (if full (concat directory name) name) attrs) result)))))
-          (let* ((dir-attrs (if (string= normalized "/")
-                                (mtp-tramp--root-attributes v id-format)
-                              (when-let ((dir-obj (mtp-tramp-resolve-path path-index object-tree normalized)))
-                                (mtp-tramp--object-to-attributes dir-obj v id-format))))
-                 (parent-attrs (if (string= normalized "/")
-                                   dir-attrs
-                                 (let ((parent-path (file-name-directory (directory-file-name normalized))))
-                                   (when-let ((parent-obj (mtp-tramp-resolve-path path-index object-tree parent-path)))
-                                     (mtp-tramp--object-to-attributes parent-obj v id-format))))))
-            (when dir-attrs
-              (push (cons (if full (concat directory ".") ".") dir-attrs) result))
-            (when parent-attrs
-              (push (cons (if full (concat directory "..") "..") parent-attrs) result)))
-          (unless nosort
-            (setq result (sort result (lambda (a b) (string< (car a) (car b))))))
-          (when (and count (> count 0))
-            (setq result (seq-take result count)))
-          result)))))
+    (let* ((normalized (mtp-tramp--normalize-path localname))
+           (path-index (mtp-tramp--get-cache v "mtp-path-index"))
+           (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
+           (children (mtp-tramp-children object-tree path-index normalized))
+           (result '()))
+      (when children
+        (dolist (child children)
+          (let* ((name (plist-get child :name))
+                 (attrs (mtp-tramp--object-to-attributes child v id-format)))
+            (when (or (not match) (string-match-p match name))
+              (push (cons (if full (concat directory name) name) attrs) result)))))
+      (let* ((dir-attrs (if (string= normalized "/")
+                            (mtp-tramp--root-attributes v id-format)
+                          (when-let ((dir-obj (mtp-tramp-resolve-path path-index object-tree normalized)))
+                            (mtp-tramp--object-to-attributes dir-obj v id-format))))
+             (parent-attrs (if (string= normalized "/")
+                               dir-attrs
+                             (let ((parent-path (file-name-directory (directory-file-name normalized))))
+                               (when-let ((parent-obj (mtp-tramp-resolve-path path-index object-tree parent-path)))
+                                 (mtp-tramp--object-to-attributes parent-obj v id-format))))))
+        (when dir-attrs
+          (push (cons (if full (concat directory ".") ".") dir-attrs) result))
+        (when parent-attrs
+          (push (cons (if full (concat directory "..") "..") parent-attrs) result)))
+      (unless nosort
+        (setq result (sort result (lambda (a b) (string< (car a) (car b))))))
+      (when (and count (> count 0))
+        (setq result (seq-take result count)))
+      result)))
 
 (defun mtp-tramp-handle-file-executable-p (filename)
   "Like `file-executable-p' for Tramp MTP files.
@@ -767,30 +749,19 @@ Returns a local temp file path containing the file contents.
 Signals file-missing if FILENAME does not exist on the device."
   (with-parsed-tramp-file-name filename nil
     (mtp-tramp-maybe-open-connection v)
-    (let ((normalized (mtp-tramp--normalize-path localname)))
-      (if (mtp-tramp--module-backend-p v)
-          (let ((object-id (mtp-tramp--module-resolve v normalized)))
-            (unless object-id
-              (tramp-error v 'file-missing "File not found" filename))
-            (let ((tmpfile (tramp-compat-make-temp-file filename)))
-              (with-tramp-progress-reporter
-                  v 3 (format "Fetching %s to tmp file %s" filename tmpfile)
-                (mtp-backend-get-file (symbol-value 'mtp-getfile-program)
-                                      object-id
-                                      tmpfile
-                                      v))
-              tmpfile))
-        (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
-               (object-id (mtp-tramp-object-id path-index normalized)))
-          (unless object-id
-            (tramp-error v 'file-missing "File not found" filename))
-          (let ((tmpfile (tramp-compat-make-temp-file filename)))
-            (with-tramp-progress-reporter
-                v 3 (format "Fetching %s to tmp file %s" filename tmpfile)
-              (mtp-backend-get-file (symbol-value 'mtp-getfile-program)
-                                    object-id
-                                    tmpfile))
-            tmpfile))))))
+    (let* ((normalized (mtp-tramp--normalize-path localname))
+           (path-index (mtp-tramp--get-cache v "mtp-path-index"))
+           (object-id (gethash normalized path-index)))
+      (unless object-id
+        (tramp-error v 'file-missing "File not found" filename))
+      (let ((tmpfile (tramp-compat-make-temp-file filename)))
+        (with-tramp-progress-reporter
+            v 3 (format "Fetching %s to tmp file %s" filename tmpfile)
+          (mtp-backend-get-file (symbol-value 'mtp-getfile-program)
+                                object-id
+                                tmpfile
+                                v))
+        tmpfile))))
 
 (defun mtp-tramp-handle-file-name-all-completions (filename directory)
   "Like `file-name-all-completions' for Tramp MTP files.
@@ -798,35 +769,20 @@ FILENAME is the prefix to match against.
 DIRECTORY is the directory to list completions from."
   (with-parsed-tramp-file-name (expand-file-name directory) nil
     (mtp-tramp-maybe-open-connection v)
-    (let ((normalized (mtp-tramp--normalize-path localname)))
-      (if (mtp-tramp--module-backend-p v)
-          (let* ((object-id (if (string= normalized "/")
-                                0
-                              (mtp-tramp--module-resolve v normalized)))
-                 (children (when object-id (mtp-tramp--module-list-children v object-id))))
-            (when children
-              (let ((candidates '()))
-                (dolist (child children)
-                  (let* ((name (plist-get child :name))
-                         (type (plist-get child :type))
-                         (entry (if (eq type 'dir)
-                                    (concat name "/")
-                                  name)))
-                    (push entry candidates)))
-                (all-completions filename candidates))))
-        (let* ((object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
-               (path-index (mtp-tramp--get-cache v "mtp-path-index"))
-               (children (mtp-tramp-children object-tree path-index normalized)))
-          (when children
-            (let ((candidates '()))
-              (dolist (child children)
-                (let* ((name (plist-get child :name))
-                       (type (plist-get child :type))
-                       (entry (if (eq type 'dir)
-                                      (concat name "/")
-                                    name)))
-                  (push entry candidates)))
-              (all-completions filename candidates))))))))
+    (let* ((normalized (mtp-tramp--normalize-path localname))
+           (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
+           (path-index (mtp-tramp--get-cache v "mtp-path-index"))
+           (children (mtp-tramp-children object-tree path-index normalized)))
+      (when children
+        (let ((candidates '()))
+          (dolist (child children)
+            (let* ((name (plist-get child :name))
+                   (type (plist-get child :type))
+                   (entry (if (eq type 'dir)
+                              (concat name "/")
+                            name)))
+              (push entry candidates)))
+          (all-completions filename candidates))))))
 
 (defun mtp-tramp-handle-file-readable-p (filename)
   "Like `file-readable-p' for Tramp MTP files.
@@ -884,7 +840,7 @@ PARENTS if non-nil, create intermediate directories as needed."
                           (with-tramp-progress-reporter
                               v 3 (format "Creating directory %s" test-path)
                             (mtp-backend-make-directory nil component parent-id storage-id v)
-                            (tramp-flush-file-properties v test-path)
+                            (mtp-tramp--refresh-cache v)
                             (if-let ((new-obj-id (mtp-tramp--module-resolve v test-path)))
                                 (setq parent-id new-obj-id
                                       current-path test-path)
@@ -901,7 +857,7 @@ PARENTS if non-nil, create intermediate directories as needed."
                   (with-tramp-progress-reporter
                       v 3 (format "Creating directory %s" dir)
                     (mtp-backend-make-directory nil dir-name parent-id storage-id v)
-                    (tramp-flush-file-properties v localname)))))))
+                    (mtp-tramp--refresh-cache v)))))))
       (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
              (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
              (device (mtp-tramp--get-cache v "mtp-device"))
@@ -1009,8 +965,7 @@ OK-IF-ALREADY-EXISTS if non-nil allows overwriting existing destination."
                     (with-tramp-progress-reporter
                         v1 3 (format "Renaming %s to %s" filename newname)
                       (mtp-backend-rename-file nil nil nil source-id dest-parent-id storage-id new-name v1 source-parent-id))
-                    (tramp-flush-file-properties v1 (tramp-file-name-localname v1))
-                    (tramp-flush-file-properties v1 (tramp-file-name-localname v2)))))
+                    (mtp-tramp--refresh-cache v1))))
             (let* ((path-index (mtp-tramp--get-cache v1 "mtp-path-index"))
                    (object-tree (mtp-tramp--get-cache v1 "mtp-object-tree"))
                    (normalized-source (mtp-tramp--normalize-path (tramp-file-name-localname v1)))
@@ -1067,22 +1022,26 @@ OK-IF-ALREADY-EXISTS if non-nil allows overwriting existing destination."
 (defun mtp-tramp--refresh-cache (vec)
   "Rebuild object tree and path index for VEC by re-listing files.
 Flushes Tramp file properties and connection cache."
-  (if (mtp-tramp--module-backend-p vec)
-      (tramp-flush-directory-properties vec "/")
-    (with-tramp-progress-reporter vec 3 "Refreshing file cache"
-      (let* ((device (mtp-tramp--get-cache vec "mtp-device"))
-             (folders (mtp-backend-list-folders (symbol-value 'mtp-folders-program)))
-             (files (mtp-backend-list-files (symbol-value 'mtp-files-program)))
-             (objects (append folders files))
-             (object-tree (mtp-tramp-build-object-tree objects)))
-        (mtp-tramp--fixup-storage-ids object-tree device)
-        (let* ((index-and-roots (mtp-tramp-build-path-index object-tree))
-               (path-index (car index-and-roots))
-               (root-objects (cadr index-and-roots)))
-          (tramp-flush-directory-properties vec "/")
-          (tramp-set-connection-property vec "mtp-object-tree" object-tree)
-          (tramp-set-connection-property vec "mtp-path-index" path-index)
-          (tramp-set-connection-property vec "mtp-root-objects" root-objects))))))
+  (with-tramp-progress-reporter vec 3 "Refreshing file cache"
+    (let* ((device (mtp-tramp--get-cache vec "mtp-device"))
+           (objects (if (mtp-tramp--module-backend-p vec)
+                        (let ((handle (tramp-get-connection-property
+                                       vec "mtp-device-handle" nil)))
+                          (mtp-tramp--module-list-all-objects handle))
+                      (let ((folders (mtp-backend-list-folders
+                                     (symbol-value 'mtp-folders-program)))
+                            (files (mtp-backend-list-files
+                                   (symbol-value 'mtp-files-program))))
+                        (append folders files))))
+           (object-tree (mtp-tramp-build-object-tree objects)))
+      (mtp-tramp--fixup-storage-ids object-tree device)
+      (let* ((index-and-roots (mtp-tramp-build-path-index object-tree))
+             (path-index (car index-and-roots))
+             (root-objects (cadr index-and-roots)))
+        (tramp-flush-directory-properties vec "/")
+        (tramp-set-connection-property vec "mtp-object-tree" object-tree)
+        (tramp-set-connection-property vec "mtp-path-index" path-index)
+        (tramp-set-connection-property vec "mtp-root-objects" root-objects)))))
 
 (defun mtp-tramp-handle-write-region
     (start end filename &optional append visit lockname mustbenew)
@@ -1117,7 +1076,7 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
                   (with-tramp-progress-reporter
                       v 3 (format "Uploading %s to %s" tmpfile filename)
                     (mtp-backend-send-file nil tmpfile parent-id storage-id v))
-                  (tramp-flush-file-properties v localname)
+                  (mtp-tramp--refresh-cache v)
                   (when visit
                     (set-visited-file-modtime)
                     (set-buffer-modified-p nil))
@@ -1182,6 +1141,7 @@ START END FILENAME APPEND VISIT LOCKNAME MUSTBENEW are handled."
 (declare-function mtp-known-devices "mtp")
 (declare-function mtp-module-storage-info "mtp-module")
 (declare-function mtp-module-get-metadata "mtp-module")
+(declare-function mtp-module-list-dir "mtp-module")
 (declare-function mtp-tramp--refresh-cache "mtp-tramp")
 
 (defun mtp-tramp-maybe-open-connection (vec)
@@ -1253,6 +1213,16 @@ Detects device, builds cache, creates dummy process."
                  (tramp-set-connection-property vec "gid-string" "mtp")
                  (tramp-set-connection-property vec "uid-integer" tramp-unknown-id-integer)
                  (tramp-set-connection-property vec "gid-integer" tramp-unknown-id-integer)
+                 (with-tramp-progress-reporter vec 3 "Listing files on device"
+                   (let* ((objects (mtp-tramp--module-list-all-objects handle))
+                          (object-tree (mtp-tramp-build-object-tree objects)))
+                     (mtp-tramp--fixup-storage-ids object-tree device)
+                     (let* ((index-and-roots (mtp-tramp-build-path-index object-tree))
+                            (path-index (car index-and-roots))
+                            (root-objects (cadr index-and-roots)))
+                       (tramp-set-connection-property vec "mtp-object-tree" object-tree)
+                       (tramp-set-connection-property vec "mtp-path-index" path-index)
+                       (tramp-set-connection-property vec "mtp-root-objects" root-objects))))
                  (let ((proc (make-pipe-process
                               :name (tramp-get-connection-name vec)
                               :buffer buf)))
