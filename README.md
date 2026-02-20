@@ -32,19 +32,27 @@ Or with `use-package`:
 
 ```elisp
 (use-package mtp
-  :load-path "/path/to/mtp.el/lisp")
+  :load-path "/path/to/mtp.el/lisp"
+  :init (require 'mtp-tramp)
+  :commands (mtp-jump mtp-list-devices mtp-menu))
 ```
+
+The `:init` form registers the Tramp `"mtp"` method at startup so
+`/mtp:...` file names work before any command is invoked.
 
 ## Quick Start
 
 Connect an MTP device via USB, then:
 
-| Command             | Description                                 |
-|---------------------|---------------------------------------------|
-| `M-x mtp-browse`    | Open Dired on a connected device            |
-| `M-x mtp-jump`      | Jump to a bookmarked folder on a device     |
-| `M-x mtp-list-devices` | Show all connected devices in a buffer   |
-| `M-x mtp-disconnect` | Disconnect a device and flush its cache    |
+| Command                  | Description                                 |
+|--------------------------|---------------------------------------------|
+| `M-x mtp-menu`           | Transient menu with all MTP commands        |
+| `M-x mtp-browse`         | Open Dired on a connected device            |
+| `M-x mtp-jump`           | Jump to a bookmarked folder on a device     |
+| `M-x mtp-list-devices`   | Show all connected devices in a buffer      |
+| `M-x mtp-disconnect`     | Disconnect a device and flush its cache     |
+| `M-x mtp-copy-to-device` | Copy a local file to a device               |
+| `M-x mtp-copy-from-device` | Copy a file from a device locally         |
 
 Once inside Dired, all standard file operations work: copy, rename, delete,
 create directories, and so on.
@@ -156,7 +164,7 @@ On Linux systems where `tramp-gvfs.el` is active, mtp.el registers as method
 make all        # byte-compile + lint + test
 make compile    # byte-compile (warnings are errors)
 make lint       # package-lint + checkdoc
-make test       # ERT unit tests (143 tests)
+make test       # ERT unit tests (212 tests)
 make test-integ # integration tests with a real device
 make test-integ-tmux # integration tests in a tmux session with log capture
 make clean      # remove .elc files
