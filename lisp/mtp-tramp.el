@@ -244,7 +244,7 @@ or has no children."
     (start-file-process . ignore)
     (substitute-in-file-name . tramp-handle-substitute-in-file-name)
     (temporary-file-directory . tramp-handle-temporary-file-directory)
-    (tramp-get-home-directory . ignore)
+    (tramp-get-home-directory . mtp-tramp-handle-get-home-directory)
     (tramp-get-remote-gid . mtp-tramp-handle-get-remote-gid)
     (tramp-get-remote-groups . ignore)
     (tramp-get-remote-uid . mtp-tramp-handle-get-remote-uid)
@@ -602,6 +602,11 @@ FN is called with each object plist."
     (funcall fn child)
     (when (eq (plist-get child :type) 'dir)
       (mtp-tramp--module-walk-tree handle (plist-get child :id) fn))))
+
+(defun mtp-tramp-handle-get-home-directory (_vec &optional _user)
+  "Return home directory for MTP device.
+MTP has no home directory concept; return root."
+  "/")
 
 (defun mtp-tramp-handle-get-remote-uid (vec id-format)
   "Return the uid for VEC in ID-FORMAT.
@@ -1195,8 +1200,8 @@ Detects device, builds cache, creates dummy process."
                  (tramp-set-connection-property vec "mtp-backend-type" 'module)
                  (tramp-set-connection-property vec "uid-string" "mtp")
                  (tramp-set-connection-property vec "gid-string" "mtp")
-                 (tramp-set-connection-property vec "uid-integer" tramp-unknown-id-integer)
-                 (tramp-set-connection-property vec "gid-integer" tramp-unknown-id-integer)
+                 (tramp-set-connection-property vec "uid-integer" (user-uid))
+                 (tramp-set-connection-property vec "gid-integer" (group-gid))
                  (with-tramp-progress-reporter vec 3 "Listing files on device"
                    (let* ((objects (mtp-tramp--module-list-all-objects handle))
                           (object-tree (mtp-tramp-build-object-tree objects)))
