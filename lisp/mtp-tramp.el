@@ -583,22 +583,6 @@ Returns list of child object plists."
         (path-index (mtp-tramp--get-cache vec "mtp-path-index")))
     (mtp-tramp-children object-tree path-index path)))
 
-(defun mtp-tramp--module-collect-descendants (vec parent-id)
-  "Collect all descendant object IDs depth-first using module backend.
-VEC is the Tramp connection vector.
-PARENT-ID is the object ID whose descendants to collect.
-Returns a list of object IDs sorted deepest-first."
-  (let ((descendants '())
-        (children (mtp-tramp--module-list-children vec parent-id)))
-    (dolist (child children)
-      (let ((child-id (plist-get child :id))
-            (child-type (plist-get child :type)))
-        (when (eq child-type 'dir)
-          (setq descendants (append descendants
-                                    (mtp-tramp--module-collect-descendants vec child-id))))
-        (push child-id descendants)))
-    (nreverse descendants)))
-
 (defun mtp-tramp--module-list-all-objects (handle)
   "Recursively list all objects on device via module backend.
 HANDLE is the device handle.
