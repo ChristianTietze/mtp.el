@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-02-27
+
+### Added
+
+- Optional C dynamic module backend caching: full object tree cached on
+  connect for O(1) reads, with write-through invalidation
+- `mtp-send` strict uint32 ID validation to reject malformed input
+
+### Fixed
+
+- Module backend `get-file` argument misalignment in `copy-file` handler
+  (device-to-local and device-to-device paths passed wrong positional args)
+- Tilde expansion and uid/gid for Vertico/Marginalia compatibility
+- Module `delete-call` argument ordering
+- Module allocation and cleanup error paths hardened
+- Dead `module-collect-descendants` removed; stale test mocks fixed
+- README use-package example and command table updated
+
 ## [1.0.0] - 2026-02-16
 
 Initial release. MTP device access from Emacs via Tramp integration, targeting
@@ -89,5 +107,6 @@ macOS and systems without GVFS.
 - Correct inode (object-id) and device (0) in `file-attributes`
 - `LIBMTP_file_t` deallocation standardized on `LIBMTP_destroy_file_t`
 
-[Unreleased]: https://codeberg.org/ctietze/mtp.el/compare/v1.0.0...HEAD
+[Unreleased]: https://codeberg.org/ctietze/mtp.el/compare/v1.1.0...HEAD
+[1.1.0]: https://codeberg.org/ctietze/mtp.el/compare/v1.0.0...v1.1.0
 [1.0.0]: https://codeberg.org/ctietze/mtp.el/releases/tag/v1.0.0
