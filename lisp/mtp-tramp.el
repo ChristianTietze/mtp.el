@@ -313,7 +313,7 @@ passed through for local-to-local."
                 (tramp-error v 'file-already-exists newname))
               (with-tramp-progress-reporter
                   v 3 (format "Copying %s to %s" filename newname)
-                (mtp-backend-get-file source-id newname v))))
+                (mtp-backend-get-file nil source-id newname v)))
           (let* ((path-index (mtp-tramp--get-cache v "mtp-path-index"))
                  (object-tree (mtp-tramp--get-cache v "mtp-object-tree"))
                  (normalized-source (mtp-tramp--normalize-path localname))
@@ -332,7 +332,7 @@ passed through for local-to-local."
               (let* ((source-obj (gethash source-id object-tree))
                      (mtime (plist-get source-obj :mtime)))
                 (when mtime
-                  (set-file-times newname (seconds-to-time mtime))))))))
+                  (set-file-times newname (seconds-to-time mtime)))))))))
      ((and t1 t2)
       (with-parsed-tramp-file-name filename v1
         (mtp-tramp-maybe-open-connection v1)
@@ -357,7 +357,7 @@ passed through for local-to-local."
                         (with-tramp-progress-reporter
                             v1 3 (format "Downloading %s to temp" filename)
                           (if (mtp-tramp--module-backend-p v1)
-                              (mtp-backend-get-file source-id temp-file v1)
+                              (mtp-backend-get-file nil source-id temp-file v1)
                             (mtp-backend-get-file (symbol-value 'mtp-getfile-program)
                                                   source-id
                                                   temp-file))))
